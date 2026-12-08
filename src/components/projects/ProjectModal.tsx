@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AnimatePresence, motion } from "framer-motion";
-import { X, GitBranch, Loader2, Wand2 } from "lucide-react";
+import { X, GitBranch, Loader2, Wand2, Sparkles, Layers } from "lucide-react";
 
 import { projectSchema, projectStatuses } from "../../schemas/projectSchema";
 import type { ProjectFormData } from "../../schemas/projectSchema";
@@ -13,7 +13,11 @@ import type { GithubRepo } from "../../types/github";
 interface ProjectModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: ProjectFormData, repoToConnect?: GithubRepo | null) => Promise<void>;
+  onSubmit: (
+    data: ProjectFormData,
+    repoToConnect?: GithubRepo | null,
+    autoGenerateTasks?: boolean
+  ) => Promise<void>;
   initialValues?: ProjectFormData;
 }
 
@@ -23,6 +27,31 @@ const emptyValues: ProjectFormData = {
   status: "Active",
   progress: 0,
 };
+
+const PROJECT_TEMPLATES: Array<{
+  label: string;
+  name: string;
+  description: string;
+}> = [
+  {
+    label: "Full-Stack SaaS",
+    name: "SaaS Analytics Workspace",
+    description:
+      "Multi-tenant web platform with role-based authentication, REST/RPC backend, interactive dashboard metrics, and automated CI/CD deployment.",
+  },
+  {
+    label: "API Microservice",
+    name: "Core API Gateway",
+    description:
+      "Scalable backend service featuring JWT validation, sliding-window rate limiting, structured schema validation, and observability logging.",
+  },
+  {
+    label: "AI Workflow App",
+    name: "AI Intelligence Studio",
+    description:
+      "LLM-powered developer productivity tool with server-side prompt isolation, persistent response caching, and deterministic heuristic fallbacks.",
+  },
+];
 
 function formatRepoName(raw: string): string {
   return raw
@@ -42,6 +71,7 @@ function ProjectModal({
   const [repos, setRepos] = useState<GithubRepo[]>([]);
   const [reposLoading, setReposLoading] = useState(false);
   const [selectedRepo, setSelectedRepo] = useState<GithubRepo | null>(null);
+  const [autoGenerateTasks, setAutoGenerateTasks] = useState(false);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -64,12 +94,14 @@ function ProjectModal({
   useEffect(() => {
     if (!open) {
       setSelectedRepo(null);
+      setAutoGenerateTasks(false);
       setAiError(null);
       return;
     }
 
     reset(initialValues ?? emptyValues);
     setSelectedRepo(null);
+    setAutoGenerateTasks(false);
     setAiError(null);
 
     if (!isEditMode) {
@@ -90,7 +122,14 @@ function ProjectModal({
     setValue("name", formatRepoName(repo.name), { shouldValidate: true });
     setValue("description", repo.description || `Developer project repository for ${repo.name}.`, { shouldValidate: true });
     setValue("status", "Active", { shouldValidate: true });
-    setValue("progress", 15, { shouldValidate: true });
+    setValue("progress", 0, { shouldValidate: true });
+  }
+
+  function handleApplyTemplate(template: (typeof PROJECT_TEMPLATES)[number]) {
+    setValue("name", template.name, { shouldValidate: true });
+    setValue("description", template.description, { shouldValidate: true });
+    setValue("status", "Active", { shouldValidate: true });
+    setValue("progress", 0, { shouldValidate: true });
   }
 
   // Handle AI Auto-Fill based on name or quick keywords
@@ -113,7 +152,7 @@ function ProjectModal({
   }
 
   async function handleFormSubmit(data: ProjectFormData) {
-    await onSubmit(data, selectedRepo);
+    await onSubmit(data, selectedRepo, !isEditMode && autoGenerateTasks);
   }
 
   const inputClasses =
@@ -151,6 +190,28 @@ function ProjectModal({
                 <X size={18} />
               </button>
             </div>
+
+            {/* Quick Architecture Templates (Add Mode) */}
+            {!isEditMode && (
+              <div className="mb-3 space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                  <Layers size={11} className="text-ember" />
+                  <span>Quick Templates</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {PROJECT_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => handleApplyTemplate(tpl)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-ember/40 hover:text-ember transition-colors"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* GitHub Fast Import Selector for Zero-Fatigue Onboarding */}
             {!isEditMode && repos.length > 0 && (
@@ -296,11 +357,32 @@ function ProjectModal({
                     <p className="text-[11px] text-slate-400 mt-1">
                       {isEditMode
                         ? "Automatically synced with task completion."
-                        : "Initial baseline; dynamically tracks tasks once created."}
+                        : "Dynamically tracks tasks once created."}
                     </p>
                   )}
                 </div>
               </div>
+
+              {/* Auto-Generate Starter Tasks Option (Add Mode) */}
+              {!isEditMode && (
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-purple-500/25 bg-purple-500/5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={autoGenerateTasks}
+                    onChange={(e) => setAutoGenerateTasks(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-white/20 accent-ember cursor-pointer"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1">
+                      <Sparkles size={12} className="text-purple-400" />
+                      <span>Auto-generate starter Kanban tasks with Gemini AI</span>
+                    </span>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Automatically breaks your project description into 5–8 prioritized backlog tasks on creation.
+                    </p>
+                  </div>
+                </label>
+              )}
 
               {aiError && (
                 <p className="text-xs text-danger text-center">{aiError}</p>
@@ -323,7 +405,7 @@ function ProjectModal({
                   {isSubmitting ? (
                     <>
                       <Loader2 size={13} className="animate-spin" />
-                      <span>Saving...</span>
+                      <span>{autoGenerateTasks ? "Creating & Planning..." : "Saving..."}</span>
                     </>
                   ) : isEditMode ? (
                     "Save Changes"

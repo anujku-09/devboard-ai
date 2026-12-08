@@ -27,7 +27,7 @@ function ProjectCard({
 }: ProjectCardProps) {
     const navigate = useNavigate();
     const { tasks } = useTasks();
-    const { canEditProject, canDeleteProject } = useProjectRole(project);
+    const { role, canEditProject, canDeleteProject } = useProjectRole(project);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -85,11 +85,18 @@ function ProjectCard({
                             {project.description}
                         </p>
                     </div>
-                    <span
-                        className={`shrink-0 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[10px] sm:text-xs font-semibold ${statusStyles[project.status]}`}
-                    >
-                        {project.status}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {role && role !== "Owner" && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border border-blue-500/30 bg-blue-500/10 text-blue-400">
+                                Shared · {role}
+                            </span>
+                        )}
+                        <span
+                            className={`px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[10px] sm:text-xs font-semibold ${statusStyles[project.status]}`}
+                        >
+                            {project.status}
+                        </span>
+                    </div>
                 </div>
 
                 <div className="mt-4 sm:mt-6">

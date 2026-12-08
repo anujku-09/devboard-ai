@@ -121,10 +121,15 @@ export async function updateProjectProgress(id: string, progress: number): Promi
 
     if (userError || !user) return;
 
-    await supabase
+    const { error } = await supabase
         .from("projects")
         .update({ progress })
         .eq("id", id);
+
+    // Contributors rely on trg_sync_project_progress DB trigger instead of direct project updates
+    if (error && error.code !== "42501") {
+        console.warn("Project progress update skipped:", error.message);
+    }
 }
 
 /**
@@ -151,10 +156,7 @@ export async function reconcileProjectProgress(id: string): Promise<number> {
     const completed = tasks.filter((t) => t.status === "Completed").length;
     const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
 
-    await supabase
-        .from("projects")
-        .update({ progress })
-        .eq("id", id);
+    await updateProjectProgress(id, progress);
 
     invalidateAiCache(`health_${id}`);
 

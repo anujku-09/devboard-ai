@@ -169,6 +169,57 @@ export async function addProjectCollaborator(
     return created;
 }
 
+export interface ProjectOwnerInfo {
+    userId: string;
+    email: string;
+    displayName: string;
+}
+
+export async function getProjectOwnerInfo(projectId: string): Promise<ProjectOwnerInfo | null> {
+    try {
+        const { data, error } = await supabase.rpc("get_project_owner_info", {
+            p_project_id: projectId,
+        });
+
+        if (error || !Array.isArray(data) || data.length === 0) {
+            return null;
+        }
+
+        const row = data[0] as { user_id: string; email: string; display_name: string };
+        return {
+            userId: row.user_id,
+            email: row.email,
+            displayName: row.display_name,
+        };
+    } catch {
+        return null;
+    }
+}
+
+export async function updateProjectCollaboratorRole(
+    projectId: string,
+    id: string,
+    role: CollaboratorRole
+): Promise<ProjectCollaborator> {
+    const { data, error } = await supabase
+        .from("project_collaborators")
+        .update({ role })
+        .eq("id", id)
+        .select()
+        .single();
+
+    if (error) {
+        if (error.code === "42501" || error.message.toLowerCase().includes("row-level security")) {
+            throw new Error("Only project Owners and Admins can update collaborator roles.");
+        }
+        throw new Error(error.message || "Failed to update collaborator role.");
+    }
+
+    const updated = mapCollaborator(data as CollaboratorRow);
+    notifyCollaboratorChange(projectId);
+    return updated;
+}
+
 export async function removeProjectCollaborator(projectId: string, id: string): Promise<void> {
     const { error } = await supabase
         .from("project_collaborators")

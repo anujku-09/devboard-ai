@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import {
     getProjectCollaborators,
+    getProjectOwnerInfo,
     addProjectCollaborator,
+    updateProjectCollaboratorRole,
     removeProjectCollaborator,
     onCollaboratorsChange,
+    type ProjectOwnerInfo,
 } from "../services/collaboratorService";
 import type { ProjectCollaborator, CollaboratorRole } from "../types/project";
 
 export function useProjectCollaborators(projectId: string | undefined) {
     const [collaborators, setCollaborators] = useState<ProjectCollaborator[]>([]);
+    const [ownerInfo, setOwnerInfo] = useState<ProjectOwnerInfo | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const refresh = useCallback(async () => {
         if (!projectId) {
             setCollaborators([]);
+            setOwnerInfo(null);
             setLoading(false);
             return;
         }
@@ -23,8 +28,12 @@ export function useProjectCollaborators(projectId: string | undefined) {
         setError(null);
 
         try {
-            const data = await getProjectCollaborators(projectId);
+            const [data, owner] = await Promise.all([
+                getProjectCollaborators(projectId),
+                getProjectOwnerInfo(projectId),
+            ]);
             setCollaborators(data);
+            setOwnerInfo(owner);
         } catch (err) {
             console.error("Failed to load collaborators:", err);
             setError(err instanceof Error ? err.message : "Failed to load project collaborators.");
@@ -34,11 +43,38 @@ export function useProjectCollaborators(projectId: string | undefined) {
     }, [projectId]);
 
     useEffect(() => {
-        void refresh();
         if (!projectId) return;
-        return onCollaboratorsChange(projectId, () => {
+
+        let active = true;
+        void Promise.all([
+            getProjectCollaborators(projectId),
+            getProjectOwnerInfo(projectId),
+        ])
+            .then(([data, owner]) => {
+                if (active) {
+                    setCollaborators(data);
+                    setOwnerInfo(owner);
+                    setError(null);
+                }
+            })
+            .catch((err) => {
+                if (active) {
+                    console.error("Failed to load collaborators:", err);
+                    setError(err instanceof Error ? err.message : "Failed to load project collaborators.");
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        const unsubscribe = onCollaboratorsChange(projectId, () => {
             void refresh();
         });
+
+        return () => {
+            active = false;
+            unsubscribe();
+        };
     }, [refresh, projectId]);
 
     const addCollaborator = useCallback(
@@ -54,6 +90,22 @@ export function useProjectCollaborators(projectId: string | undefined) {
             } catch (err) {
                 console.error("Failed to add collaborator:", err);
                 setError(err instanceof Error ? err.message : "Failed to add collaborator.");
+                throw err;
+            }
+        },
+        [projectId]
+    );
+
+    const updateRole = useCallback(
+        async (id: string, role: CollaboratorRole) => {
+            if (!projectId) return;
+            setError(null);
+            try {
+                const updated = await updateProjectCollaboratorRole(projectId, id, role);
+                setCollaborators((prev) => prev.map((c) => (c.id === id ? updated : c)));
+            } catch (err) {
+                console.error("Failed to update collaborator role:", err);
+                setError(err instanceof Error ? err.message : "Failed to update role.");
                 throw err;
             }
         },
@@ -77,10 +129,12 @@ export function useProjectCollaborators(projectId: string | undefined) {
     );
 
     return {
-        collaborators,
-        loading,
-        error,
+        collaborators: projectId ? collaborators : [],
+        ownerInfo: projectId ? ownerInfo : null,
+        loading: projectId ? loading : false,
+        error: projectId ? error : null,
         addCollaborator,
+        updateRole,
         removeCollaborator,
         refresh,
     };

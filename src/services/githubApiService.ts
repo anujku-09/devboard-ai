@@ -52,7 +52,11 @@ function mapRepo(repo: GithubApiRepo): GithubRepo {
     };
 }
 
-async function githubRequest<T>(path: string, forceRefresh: boolean = false): Promise<T> {
+async function githubRequest<T>(
+    path: string,
+    forceRefresh: boolean = false,
+    allowPublicFallback: boolean = false
+): Promise<T> {
     if (!forceRefresh) {
         const cached = githubCache.get(path);
         if (cached && Date.now() - cached.timestamp <= GITHUB_CACHE_TTL_MS) {
@@ -67,7 +71,7 @@ async function githubRequest<T>(path: string, forceRefresh: boolean = false): Pr
 
     const token = await getGithubAccessToken();
 
-    if (!token) {
+    if (!token && !allowPublicFallback) {
         throw new Error("Connect your GitHub account in Settings before browsing repositories.");
     }
 
@@ -76,16 +80,24 @@ async function githubRequest<T>(path: string, forceRefresh: boolean = false): Pr
         const timer = setTimeout(() => controller.abort(), 10_000);
 
         try {
+            const headers: Record<string, string> = {
+                Accept: "application/vnd.github+json",
+            };
+            if (token) {
+                headers.Authorization = `Bearer ${token}`;
+            }
+
             const response = await fetch(`${GITHUB_API_BASE}${path}`, {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    Accept: "application/vnd.github+json",
-                },
+                headers,
                 signal: controller.signal,
             });
 
             if (response.status === 401) {
                 throw new Error("Your GitHub connection has expired. Reconnect it in Settings.");
+            }
+
+            if (response.status === 404 && !token) {
+                throw new Error("This repository is private. Connect your GitHub account in Settings to view it.");
             }
 
             if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") {
@@ -158,11 +170,13 @@ export async function listCommits(
     owner: string,
     repo: string,
     branch: string,
-    forceRefresh: boolean = false
+    forceRefresh: boolean = false,
+    allowPublicFallback: boolean = true
 ): Promise<GithubCommit[]> {
     const commits = await githubRequest<GithubApiCommit[]>(
         `/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`,
-        forceRefresh
+        forceRefresh,
+        allowPublicFallback
     );
 
     return commits.map(mapCommit);
@@ -208,11 +222,13 @@ function mapPullRequest(pr: GithubApiPullRequest): GithubPullRequest {
 export async function listPullRequests(
     owner: string,
     repo: string,
-    forceRefresh: boolean = false
+    forceRefresh: boolean = false,
+    allowPublicFallback: boolean = true
 ): Promise<GithubPullRequest[]> {
     const pulls = await githubRequest<GithubApiPullRequest[]>(
         `/repos/${owner}/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=20`,
-        forceRefresh
+        forceRefresh,
+        allowPublicFallback
     );
 
     return pulls.map(mapPullRequest);
@@ -262,11 +278,13 @@ function mapIssue(issue: GithubApiIssue): GithubIssue {
 export async function listIssues(
     owner: string,
     repo: string,
-    forceRefresh: boolean = false
+    forceRefresh: boolean = false,
+    allowPublicFallback: boolean = true
 ): Promise<GithubIssue[]> {
     const issues = await githubRequest<GithubApiIssue[]>(
         `/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=desc&per_page=20`,
-        forceRefresh
+        forceRefresh,
+        allowPublicFallback
     );
 
     // GitHub returns pull requests in the /issues endpoint; filter them out

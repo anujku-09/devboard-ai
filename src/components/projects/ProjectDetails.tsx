@@ -1,7 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Activity, ArrowLeft, ClipboardList, ExternalLink, GitBranch, GitCommit, HeartPulse, Lock, Sparkles, Unlink, ChevronDown, ChevronUp, FileText, Check } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  ClipboardList,
+  ExternalLink,
+  GitBranch,
+  GitCommit,
+  HeartPulse,
+  Lock,
+  Sparkles,
+  Unlink,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Check,
+  Plus,
+  CheckCircle2,
+  Clock,
+  ListTodo,
+  CircleDot,
+  GitPullRequest,
+} from "lucide-react";
 
 import ProgressBar from "../dashboard/ProgressBar";
 import RepositoryPickerModal from "./RepositoryPickerModal";
@@ -9,15 +30,21 @@ import ProjectBreakdownModal from "./ProjectBreakdownModal";
 import AiTaskSuggestionModal from "./AiTaskSuggestionModal";
 import ProjectHealthModal from "./ProjectHealthModal";
 import CollaboratorAvatarStack from "./CollaboratorAvatarStack";
+import TaskModal from "../tasks/TaskModal";
 import { getProjectById, updateProjectProgress } from "../../services/projectService";
 import { getCachedAiResponse, invalidateAiCache } from "../../services/aiService";
+import { useAuth } from "../../hooks/useAuth";
 import { useTasks } from "../../hooks/useTasks";
 import { useToast } from "../../hooks/useToast";
 import { useRepositoryConnection } from "../../hooks/useRepositoryConnection";
 import { useProjectRole } from "../../hooks/useProjectRole";
+import { useProjectCollaborators } from "../../hooks/useProjectCollaborators";
+import { isDateOverdue } from "../../utils/time";
 import type { AiProjectHealth } from "../../types/ai";
+import type { GithubIssue, TaskGithubLink } from "../../types/github";
 import type { Project } from "../../types/project";
 import type { Task } from "../../types/task";
+import type { TaskFormData } from "../../schemas/taskSchema";
 
 const statusStyles: Record<Project["status"], string> = {
   Completed: "bg-signal/10 text-signal",
@@ -31,8 +58,49 @@ const taskStatusPills: Record<Task["status"], string> = {
   Completed: "bg-signal/10 text-signal",
 };
 
-function ProjectTaskRow({ task }: { task: Task }) {
+const nextStatusMap: Record<Task["status"], Task["status"]> = {
+  Todo: "In Progress",
+  "In Progress": "Completed",
+  Completed: "Todo",
+};
+
+const priorityDot: Record<Task["priority"], string> = {
+  High: "bg-danger",
+  Medium: "bg-ember",
+  Low: "bg-blue-500",
+};
+
+function ProjectTaskRow({
+  task,
+  githubLink,
+  canMutate,
+  onCycleStatus,
+}: {
+  task: Task;
+  githubLink?: TaskGithubLink;
+  canMutate: boolean;
+  onCycleStatus: (task: Task) => Promise<void>;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const overdue = isDateOverdue(task.dueDate, task.status);
+
+  const StatusIcon =
+    task.status === "Completed"
+      ? CheckCircle2
+      : task.status === "In Progress"
+        ? Clock
+        : ListTodo;
+
+  async function handleToggle() {
+    if (!canMutate || updating) return;
+    setUpdating(true);
+    try {
+      await onCycleStatus(task);
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   return (
     <motion.li
@@ -40,19 +108,54 @@ function ProjectTaskRow({ task }: { task: Task }) {
       className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-3 sm:p-3.5 space-y-2 transition-colors hover:border-slate-300 dark:hover:border-white/20"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 min-w-0">
-        <div className="flex items-center justify-between gap-2 min-w-0 flex-1">
-          <p className="font-semibold text-slate-800 dark:text-slate-100 text-xs sm:text-sm leading-snug wrap-break-words">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span
+            className={`h-2 w-2 rounded-full shrink-0 ${priorityDot[task.priority]}`}
+            title={`${task.priority} priority`}
+          />
+          <p className="font-semibold text-slate-800 dark:text-slate-100 text-xs sm:text-sm leading-snug wrap-break-words truncate">
             {task.title}
           </p>
+          {overdue && (
+            <span className="px-1.5 py-0.2 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold shrink-0">
+              Overdue
+            </span>
+          )}
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 sm:hidden ${taskStatusPills[task.status]}`}>
             {task.status}
           </span>
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-          <span className={`hidden sm:inline-block px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${taskStatusPills[task.status]}`}>
-            {task.status}
-          </span>
+          {githubLink && (
+            <a
+              href={githubLink.htmlUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-200/70 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:text-ember"
+              title={githubLink.title}
+            >
+              {githubLink.linkType === "issue" ? <CircleDot size={10} /> : <GitPullRequest size={10} />}
+              <span>#{githubLink.number}</span>
+            </a>
+          )}
+
+          {canMutate ? (
+            <button
+              type="button"
+              disabled={updating}
+              onClick={() => void handleToggle()}
+              title={`Click to move to ${nextStatusMap[task.status]}`}
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 transition-opacity hover:opacity-85 disabled:opacity-50 ${taskStatusPills[task.status]}`}
+            >
+              <StatusIcon size={12} />
+              <span>{task.status}</span>
+            </button>
+          ) : (
+            <span className={`hidden sm:inline-block px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${taskStatusPills[task.status]}`}>
+              {task.status}
+            </span>
+          )}
 
           {task.description ? (
             <button
@@ -60,7 +163,7 @@ function ProjectTaskRow({ task }: { task: Task }) {
               onClick={() => setExpanded(!expanded)}
               className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-ember hover:underline shrink-0"
             >
-              <span>{expanded ? "Hide details" : "View details"}</span>
+              <span>{expanded ? "Hide" : "Details"}</span>
               {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             </button>
           ) : null}
@@ -89,10 +192,13 @@ function ProjectTaskRow({ task }: { task: Task }) {
   );
 }
 
+type TaskStatusFilter = "All" | Task["status"];
+
 function ProjectDetails() {
   const { projectId } = useParams();
+  const { user } = useAuth();
   const { showToast } = useToast();
-  const { tasks: allTasks, taskLinks, loading: tasksLoading } = useTasks();
+  const { tasks: allTasks, taskLinks, loading: tasksLoading, createTask, updateTask, linkTaskToGithub } = useTasks();
   const [project, setProject] = useState<Project | null>(null);
   const [projectLoading, setProjectLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,8 +206,10 @@ function ProjectDetails() {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
   const [healthModalOpen, setHealthModalOpen] = useState(false);
+  const [quickTaskModalOpen, setQuickTaskModalOpen] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
 
+  const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatusFilter>("All");
   const [showAllProjectTasks, setShowAllProjectTasks] = useState(false);
 
   const {
@@ -113,10 +221,19 @@ function ProjectDetails() {
   } = useRepositoryConnection(projectId);
 
   const { role: projectRole, canManageRepo, canMutateTasks } = useProjectRole(project);
+  const { collaborators } = useProjectCollaborators(projectId);
 
   const tasks = useMemo(
     () => (projectId ? allTasks.filter((task) => task.projectId === projectId) : []),
     [allTasks, projectId]
+  );
+
+  const filteredProjectTasks = useMemo(
+    () =>
+      taskStatusFilter === "All"
+        ? tasks
+        : tasks.filter((t) => t.status === taskStatusFilter),
+    [tasks, taskStatusFilter]
   );
 
   const linkedGithubCount = useMemo(
@@ -154,6 +271,11 @@ function ProjectDetails() {
   const totalTasks = tasks.length;
   const taskProgress = totalTasks === 0 ? project?.progress ?? 0 : Math.round((completedTasks / totalTasks) * 100);
 
+  const highCount = tasks.filter((t) => t.priority === "High" && t.status !== "Completed").length;
+  const mediumCount = tasks.filter((t) => t.priority === "Medium" && t.status !== "Completed").length;
+  const lowCount = tasks.filter((t) => t.priority === "Low" && t.status !== "Completed").length;
+  const overdueCount = tasks.filter((t) => isDateOverdue(t.dueDate, t.status)).length;
+
   useEffect(() => {
     if (!project || !projectId || tasks.length === 0) return;
     if (project.progress !== taskProgress) {
@@ -162,35 +284,61 @@ function ProjectDetails() {
     }
   }, [project, projectId, tasks.length, taskProgress]);
 
-  const visibleProjectTasks = showAllProjectTasks ? tasks : tasks.slice(0, 4);
+  const visibleProjectTasks = showAllProjectTasks
+    ? filteredProjectTasks
+    : filteredProjectTasks.slice(0, 5);
 
   const activityItems = useMemo(() => {
     const items = [] as Array<{ title: string; description: string }>;
 
     if (project) {
       items.push({
-        title: "Project status",
-        description: `${project.name} is currently ${project.status.toLowerCase()}.`,
+        title: "Team & Access",
+        description: `${collaborators.length + 1} member(s) active on ${project.name}${projectRole ? ` · Your role: ${projectRole}` : ""}.`,
       });
     }
 
-    if (totalTasks > 0) {
+    if (overdueCount > 0) {
       items.push({
-        title: "Task snapshot",
-        description: `${completedTasks} of ${totalTasks} tasks are completed.`,
+        title: "Deadline Attention",
+        description: `${overdueCount} open task${overdueCount === 1 ? " is" : "s are"} past due date.`,
+      });
+    } else if (totalTasks > 0) {
+      items.push({
+        title: "Delivery Cadence",
+        description: `${completedTasks} of ${totalTasks} tasks completed (${taskProgress}%), ${highCount} high-priority remaining.`,
+      });
+    }
+
+    if (repoConnection) {
+      items.push({
+        title: "GitHub Traceability",
+        description: `Linked to ${repoConnection.fullName} · ${linkedGithubCount} task(s) mapped to PRs/Issues.`,
       });
     }
 
     const nextTask = tasks.find((task) => task.status !== "Completed");
     if (nextTask) {
       items.push({
-        title: "Next up",
-        description: `${nextTask.title} is currently ${nextTask.status.toLowerCase()}.`,
+        title: "Next Deliverable",
+        description: `${nextTask.title} (${nextTask.priority} priority · ${nextTask.status}).`,
       });
     }
 
-    return items;
-  }, [completedTasks, project, tasks, totalTasks]);
+    return items.slice(0, 4);
+  }, [
+    project,
+    collaborators.length,
+    projectRole,
+    overdueCount,
+    totalTasks,
+    completedTasks,
+    taskProgress,
+    highCount,
+    repoConnection,
+    linkedGithubCount,
+    tasks,
+  ]);
 
   async function handleCopySprintReport() {
     if (!project) return;
@@ -240,6 +388,47 @@ function ProjectDetails() {
       setTimeout(() => setCopiedReport(false), 2000);
     } catch {
       showToast("Clipboard permission denied", "error");
+    }
+  }
+
+  async function handleCycleTaskStatus(task: Task) {
+    try {
+      const nextStatus = nextStatusMap[task.status];
+      await updateTask({ ...task, status: nextStatus });
+      invalidateAiCache(`health_${task.projectId}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to update task status", "error");
+    }
+  }
+
+  async function handleCreateQuickTask(data: TaskFormData, issueToLink?: GithubIssue | null) {
+    try {
+      const created = await createTask({
+        projectId: data.projectId,
+        userId: user?.id ?? "local-user",
+        title: data.title,
+        description: data.description ?? "",
+        status: data.status,
+        priority: data.priority,
+        dueDate: data.dueDate ?? null,
+      });
+
+      if (issueToLink) {
+        await linkTaskToGithub(created.id, "issue", {
+          number: issueToLink.number,
+          title: issueToLink.title,
+          state: issueToLink.state,
+          htmlUrl: issueToLink.htmlUrl,
+        }).catch(() => {});
+        showToast(`Task created & linked to #${issueToLink.number}`, "success");
+      } else {
+        showToast("Task added to project", "success");
+      }
+      invalidateAiCache(`health_${data.projectId}`);
+      setQuickTaskModalOpen(false);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to create task", "error");
+      throw err;
     }
   }
 
@@ -295,7 +484,7 @@ function ProjectDetails() {
           </p>
         )}
 
-        {/* AI Actions Scrollable Bar */}
+        {/* AI & Workspace Actions Bar */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-0.5 min-w-0">
           <button
             type="button"
@@ -383,6 +572,24 @@ function ProjectDetails() {
             </div>
             <ProgressBar value={taskProgress} />
           </div>
+
+          {/* Open Priority & Risk Chips */}
+          <div className="mt-4 pt-3 border-t border-slate-200/60 dark:border-white/10 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <span className="px-2 py-0.5 rounded-full bg-danger/10 text-danger border border-danger/20">
+              High: {highCount}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-ember/10 text-ember border border-ember/20">
+              Medium: {mediumCount}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
+              Low: {lowCount}
+            </span>
+            {overdueCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-danger text-white ml-auto">
+                {overdueCount} Overdue
+              </span>
+            )}
+          </div>
         </motion.div>
 
         <motion.div
@@ -396,8 +603,8 @@ function ProjectDetails() {
               <Activity size={20} />
             </div>
             <div>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Activity feed</p>
-              <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">Recent updates</h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Workspace telemetry</p>
+              <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">Live signals</h2>
             </div>
           </div>
 
@@ -412,38 +619,73 @@ function ProjectDetails() {
         </motion.div>
       </div>
 
-      {/* Project Tasks Card with View Details Collapsible Items */}
+      {/* Project Tasks Card with Status Filter, Quick Add & Inline Status Toggle */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.1 }}
         className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs min-w-0"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Tasks</p>
-            <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">Project tasks</h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Tasks ({completedTasks}/{totalTasks} done)</p>
+            <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">Project backlog</h2>
           </div>
-          <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
-            {completedTasks}/{totalTasks} done
-          </span>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center p-0.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised text-[11px] font-semibold">
+              {(["All", "Todo", "In Progress", "Completed"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setTaskStatusFilter(tab)}
+                  className={`px-2 py-1 rounded-lg transition-colors ${
+                    taskStatusFilter === tab
+                      ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            {canMutateTasks && (
+              <button
+                type="button"
+                onClick={() => setQuickTaskModalOpen(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ember text-ink text-xs font-semibold hover:bg-ember-dark transition-colors shrink-0"
+              >
+                <Plus size={13} />
+                <span>Add Task</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {tasks.length === 0 ? (
+        {filteredProjectTasks.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-slate-300 dark:border-white/10 p-5 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            No tasks are linked to this project yet.
+            {tasks.length === 0
+              ? "No tasks are linked to this project yet."
+              : `No tasks in "${taskStatusFilter}".`}
           </div>
         ) : (
           <div className="mt-4 space-y-2.5">
             <ul className="space-y-2">
               <AnimatePresence mode="popLayout">
                 {visibleProjectTasks.map((task) => (
-                  <ProjectTaskRow key={task.id} task={task} />
+                  <ProjectTaskRow
+                    key={task.id}
+                    task={task}
+                    githubLink={taskLinks[task.id]}
+                    canMutate={canMutateTasks}
+                    onCycleStatus={handleCycleTaskStatus}
+                  />
                 ))}
               </AnimatePresence>
             </ul>
 
-            {tasks.length > 4 && (
+            {filteredProjectTasks.length > 5 && (
               <div className="pt-2 text-center">
                 <button
                   type="button"
@@ -457,7 +699,7 @@ function ProjectDetails() {
                     </>
                   ) : (
                     <>
-                      <span>Show {tasks.length - 4} More Tasks</span>
+                      <span>Show {filteredProjectTasks.length - 5} More Tasks</span>
                       <ChevronDown size={14} />
                     </>
                   )}
@@ -614,6 +856,18 @@ function ProjectDetails() {
         linkedGithubCount={linkedGithubCount}
         onClose={() => setHealthModalOpen(false)}
       />
+
+      {quickTaskModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <TaskModal
+              initialValues={{ projectId: project.id }}
+              onClose={() => setQuickTaskModalOpen(false)}
+              onSubmit={handleCreateQuickTask}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

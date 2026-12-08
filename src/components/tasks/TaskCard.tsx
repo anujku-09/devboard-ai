@@ -10,6 +10,7 @@ interface TaskCardProps {
   task: Task;
   projectName?: string;
   readOnly?: boolean;
+  allowDelete?: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => Promise<void>;
   onMarkCompleted?: (task: Task) => Promise<void>;
@@ -63,7 +64,7 @@ function CollapsibleTaskDescription({ description }: { description: string }) {
   );
 }
 
-function TaskCard({ task, projectName, readOnly = false, onEdit, onDelete, onMarkCompleted }: TaskCardProps) {
+function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onEdit, onDelete, onMarkCompleted }: TaskCardProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMarkingDone, setIsMarkingDone] = useState(false);
@@ -249,13 +250,15 @@ function TaskCard({ task, projectName, readOnly = false, onEdit, onDelete, onMar
             >
               Edit
             </button>
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
-              className="text-xs font-medium text-danger hover:text-danger/80 transition-colors"
-            >
-              Delete
-            </button>
+            {allowDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="text-xs font-medium text-danger hover:text-danger/80 transition-colors"
+              >
+                Delete
+              </button>
+            )}
           </>
         )}
       </div>

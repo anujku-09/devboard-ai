@@ -11,6 +11,7 @@ import { useToast } from "../hooks/useToast";
 import { getUserCollaboratorRoles } from "../services/collaboratorService";
 import { isDateOverdue } from "../utils/time";
 import type { CollaboratorRole } from "../types/project";
+import type { GithubIssue } from "../types/github";
 import type { Task, TaskPriority } from "../types/task";
 import type { TaskFormData } from "../schemas/taskSchema";
 
@@ -28,6 +29,7 @@ function Tasks() {
     updateTask,
     deleteTask,
     refreshTasks,
+    linkTaskToGithub,
     syncGithubLinkStates,
   } = useTasks();
   const { projects, loading: projectsLoading } = useProjects();
@@ -70,6 +72,15 @@ function Tasks() {
   }, [projects, user?.id, user?.email, collabRoles]);
 
   const isTaskReadOnly = (task: Task) => !writableProjectIds.has(task.projectId);
+  const canDeleteTask = (task: Task) => {
+    const proj = projects.find((p) => p.id === task.projectId);
+    if (!proj || !user?.id) return false;
+    if (proj.user_id === user.id) return true;
+    const role = user.email ? collabRoles[proj.id] : undefined;
+    if (role === "Admin") return true;
+    if (role === "Contributor") return task.userId === user.id;
+    return false;
+  };
   const canCreateAnyTask = writableProjectIds.size > 0;
 
   const projectsMap = useMemo(() => {
@@ -131,13 +142,13 @@ function Tasks() {
     }
   }
 
-  async function handleSubmit(data: TaskFormData) {
+  async function handleSubmit(data: TaskFormData, issueToLink?: GithubIssue | null) {
     try {
       if (selectedTask) {
         await updateTask({ ...selectedTask, ...data, dueDate: data.dueDate ?? null });
         showToast("Task updated", "success");
       } else {
-        await createTask({
+        const created = await createTask({
           projectId: data.projectId,
           userId: user?.id ?? "local-user",
           title: data.title,
@@ -146,7 +157,18 @@ function Tasks() {
           priority: data.priority,
           dueDate: data.dueDate ?? null,
         });
-        showToast("Task created", "success");
+
+        if (issueToLink) {
+          await linkTaskToGithub(created.id, "issue", {
+            number: issueToLink.number,
+            title: issueToLink.title,
+            state: issueToLink.state,
+            htmlUrl: issueToLink.htmlUrl,
+          }).catch(() => {});
+          showToast(`Task created & linked to #${issueToLink.number}`, "success");
+        } else {
+          showToast("Task created", "success");
+        }
       }
 
       setOpen(false);
@@ -373,6 +395,7 @@ function Tasks() {
           tasks={visibleTasks}
           projectsMap={projectsMap}
           isTaskReadOnly={isTaskReadOnly}
+          canDeleteTask={canDeleteTask}
           onEdit={(task) => {
             setSelectedTask(task);
             setInitialDueDate(null);
@@ -386,6 +409,7 @@ function Tasks() {
           tasks={visibleTasks}
           projectsMap={projectsMap}
           isTaskReadOnly={isTaskReadOnly}
+          canDeleteTask={canDeleteTask}
           onEdit={(task) => {
             setSelectedTask(task);
             setInitialDueDate(null);

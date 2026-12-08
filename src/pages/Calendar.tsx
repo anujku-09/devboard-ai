@@ -9,13 +9,14 @@ import { useToast } from "../hooks/useToast";
 import { getUserCollaboratorRoles } from "../services/collaboratorService";
 import { parseLocalDate } from "../utils/time";
 import type { CollaboratorRole } from "../types/project";
+import type { GithubIssue } from "../types/github";
 import type { Task } from "../types/task";
 import type { TaskFormData } from "../schemas/taskSchema";
 
 function Calendar() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { tasks, loading: tasksLoading, createTask, updateTask } = useTasks();
+  const { tasks, loading: tasksLoading, createTask, updateTask, linkTaskToGithub } = useTasks();
   const { projects, loading: projectsLoading } = useProjects();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
@@ -79,13 +80,13 @@ function Calendar() {
       .sort((a, b) => parseLocalDate(a.dueDate!).getTime() - parseLocalDate(b.dueDate!).getTime());
   }, [visibleTasks]);
 
-  async function handleSubmit(data: TaskFormData) {
+  async function handleSubmit(data: TaskFormData, issueToLink?: GithubIssue | null) {
     try {
       if (selectedTask) {
         await updateTask({ ...selectedTask, ...data, dueDate: data.dueDate ?? null });
         showToast("Task updated", "success");
       } else {
-        await createTask({
+        const created = await createTask({
           projectId: data.projectId,
           userId: user?.id ?? "local-user",
           title: data.title,
@@ -94,7 +95,18 @@ function Calendar() {
           priority: data.priority,
           dueDate: data.dueDate ?? null,
         });
-        showToast("Task created", "success");
+
+        if (issueToLink) {
+          await linkTaskToGithub(created.id, "issue", {
+            number: issueToLink.number,
+            title: issueToLink.title,
+            state: issueToLink.state,
+            htmlUrl: issueToLink.htmlUrl,
+          }).catch(() => {});
+          showToast(`Task created & linked to #${issueToLink.number}`, "success");
+        } else {
+          showToast("Task created", "success");
+        }
       }
 
       setModalOpen(false);

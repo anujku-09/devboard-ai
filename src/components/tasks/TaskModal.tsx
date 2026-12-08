@@ -14,8 +14,17 @@ import type { Task } from "../../types/task";
 interface TaskModalProps {
   initialValues?: Partial<Task> | null;
   allowedProjectIds?: Set<string>;
-  onSubmit: (values: TaskFormData) => Promise<void>;
+  onSubmit: (values: TaskFormData, issueToLink?: GithubIssue | null) => Promise<void>;
   onClose: () => void;
+}
+
+function addDaysIso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: TaskModalProps) {
@@ -24,9 +33,12 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
     ? allProjects.filter((p) => allowedProjectIds.has(p.id))
     : allProjects;
 
+  const isEditMode = Boolean(initialValues?.id);
+
   const [repoConnection, setRepoConnection] = useState<RepositoryConnection | null>(null);
   const [issues, setIssues] = useState<GithubIssue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(false);
+  const [selectedIssue, setSelectedIssue] = useState<GithubIssue | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -61,6 +73,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
       priority: initialValues?.priority ?? "Medium",
       dueDate: initialValues?.dueDate ?? null,
     });
+    setSelectedIssue(null);
   }, [initialValues, reset]);
 
   // When project changes, check if GitHub repository is linked & fetch open issues
@@ -68,6 +81,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
     if (!selectedProjectId) {
       setRepoConnection(null);
       setIssues([]);
+      setSelectedIssue(null);
       return;
     }
 
@@ -81,7 +95,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
 
         if (conn?.owner && conn?.name) {
           setIssuesLoading(true);
-          const issueList = await listIssues(conn.owner, conn.name);
+          const issueList = await listIssues(conn.owner, conn.name, false, !conn.private);
           if (!isCancelled) {
             setIssues(issueList.filter((i) => i.state === "open"));
           }
@@ -106,12 +120,13 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
     };
   }, [selectedProjectId]);
 
-  // 1-Click Import from a GitHub Issue
+  // 1-Click Import from a GitHub Issue (also auto-links on save!)
   function handleSelectIssue(issueNumberStr: string) {
     const issueNum = Number(issueNumberStr);
     const issue = issues.find((i) => i.number === issueNum);
     if (!issue) return;
 
+    setSelectedIssue(issue);
     setValue("title", issue.title, { shouldValidate: true });
     setValue(
       "description",
@@ -126,10 +141,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
     );
     setValue("priority", isHigh ? "High" : "Medium", { shouldValidate: true });
     setValue("status", "Todo", { shouldValidate: true });
-
-    // Suggest 5-day due date
-    const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-    setValue("dueDate", d.toISOString().split("T")[0], { shouldValidate: true });
+    setValue("dueDate", addDaysIso(5), { shouldValidate: true });
   }
 
   // Magic AI Task Generator: Formats title, writes description, sets priority & due date
@@ -145,9 +157,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
       setValue("title", metadata.title, { shouldValidate: true });
       setValue("description", metadata.description, { shouldValidate: true });
       setValue("priority", metadata.priority, { shouldValidate: true });
-
-      const d = new Date(Date.now() + (metadata.suggestedDueDateDays || 5) * 24 * 60 * 60 * 1000);
-      setValue("dueDate", d.toISOString().split("T")[0], { shouldValidate: true });
+      setValue("dueDate", addDaysIso(metadata.suggestedDueDateDays || 5), { shouldValidate: true });
     } catch (err) {
       setAiError(err instanceof Error ? err.message : "AI generation failed.");
     } finally {
@@ -184,9 +194,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
         setValue("description", topTask.description || topTask.reasoning || "", { shouldValidate: true });
         setValue("priority", topTask.priority, { shouldValidate: true });
         setValue("status", "In Progress", { shouldValidate: true });
-
-        const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-        setValue("dueDate", d.toISOString().split("T")[0], { shouldValidate: true });
+        setValue("dueDate", addDaysIso(5), { shouldValidate: true });
       }
     } catch (err) {
       setAiError(err instanceof Error ? err.message : "Failed to suggest task.");
@@ -196,7 +204,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
   }
 
   async function handleFormSubmit(values: TaskFormData) {
-    await onSubmit(values);
+    await onSubmit(values, !isEditMode ? selectedIssue : null);
     onClose();
   }
 
@@ -213,10 +221,10 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
-            {initialValues ? "Edit Task" : "Add Task"}
+            {isEditMode ? "Edit Task" : "Add Task"}
           </h2>
           <p className="mt-0.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            {initialValues ? "Update your task details below." : "Create a task with AI auto-fill or GitHub sync."}
+            {isEditMode ? "Update your task details below." : "Create a task with AI auto-fill or GitHub issue sync."}
           </p>
         </div>
         <button
@@ -230,7 +238,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
 
       {projects.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs sm:text-sm text-slate-500">
-          You need at least one project before creating tasks.
+          You need at least one writable project before creating tasks.
         </div>
       ) : (
         <form onSubmit={handleSubmit(handleFormSubmit)} className="mt-4 space-y-3 sm:space-y-4">
@@ -242,7 +250,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
               </label>
 
               {/* AI Suggest Next Task Button for Selected Project */}
-              {selectedProjectId && !initialValues && (
+              {selectedProjectId && !isEditMode && (
                 <button
                   type="button"
                   onClick={() => void handleAiSuggestNextTask()}
@@ -268,14 +276,14 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
           </div>
 
           {/* GitHub Open Issues 1-Click Import (if repo connected) */}
-          {issues.length > 0 && (
+          {!isEditMode && issues.length > 0 && (
             <div className="p-3 rounded-xl border border-ember/30 bg-ember/5 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <GitBranch size={13} className="text-ember" />
-                  <span>Import from GitHub Issue</span>
+                  <span>Import & Link GitHub Issue</span>
                 </span>
-                <span className="text-[10px] text-ember font-medium">1-Click Fill</span>
+                <span className="text-[10px] text-ember font-medium">Auto-links on save</span>
               </div>
 
               <select
@@ -284,7 +292,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
                 className="w-full text-xs rounded-xl px-2.5 py-2 border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
               >
                 <option value="" disabled>
-                  {issuesLoading ? "Loading open GitHub issues..." : "⚡ Select an open GitHub issue to auto-fill..."}
+                  {issuesLoading ? "Loading open GitHub issues..." : "⚡ Select an open GitHub issue to import & link..."}
                 </option>
                 {issues.map((iss) => (
                   <option key={iss.id} value={iss.number}>
@@ -360,12 +368,35 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
             </div>
           </div>
 
-          {/* Due Date */}
-          <div>
-            <label className="mb-1 block text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300">
+          {/* Due Date + Quick Preset Chips */}
+          <div className="space-y-1.5">
+            <label className="block text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300">
               Due Date
             </label>
             <input type="date" {...register("dueDate")} className={inputClasses} />
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              {[
+                { label: "Today", days: 0 },
+                { label: "+3 Days", days: 3 },
+                { label: "+1 Week", days: 7 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setValue("dueDate", addDaysIso(preset.days), { shouldValidate: true })}
+                  className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-ember/40 hover:text-ember transition-colors"
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setValue("dueDate", null, { shouldValidate: true })}
+                className="px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-danger transition-colors"
+              >
+                Clear
+              </button>
+            </div>
           </div>
 
           {aiError && (
@@ -386,7 +417,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
               disabled={isSubmitting || aiGenerating}
               className="w-full sm:w-auto rounded-xl bg-ember px-5 py-2 text-xs sm:text-sm font-medium text-ink hover:bg-ember-dark disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
             >
-              {isSubmitting ? "Saving..." : initialValues ? "Save Changes" : "Create Task"}
+              {isSubmitting ? "Saving..." : isEditMode ? "Save Changes" : "Create Task"}
             </button>
           </div>
         </form>

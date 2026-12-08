@@ -28,6 +28,7 @@ interface KanbanBoardProps {
     tasks: Task[];
     projectsMap?: Map<string, string>;
     isTaskReadOnly?: (task: Task) => boolean;
+    canDeleteTask?: (task: Task) => boolean;
     onEdit: (task: Task) => void;
     onDelete: (task: Task) => Promise<void>;
     onStatusChange: (task: Task, newStatus: Task["status"]) => Promise<void>;
@@ -111,6 +112,7 @@ function KanbanCard({
     task,
     projectName,
     readOnly = false,
+    allowDelete = true,
     isDragging = false,
     onDragStart,
     onDragEnd,
@@ -121,6 +123,7 @@ function KanbanCard({
     task: Task;
     projectName?: string;
     readOnly?: boolean;
+    allowDelete?: boolean;
     isDragging?: boolean;
     onDragStart?: (task: Task, event: React.DragEvent<HTMLDivElement>) => void;
     onDragEnd?: () => void;
@@ -315,13 +318,15 @@ function KanbanCard({
                             <Edit2 size={12} />
                             <span>Edit</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => void onDelete(task)}
-                            className="text-xs text-danger hover:underline font-medium flex items-center gap-1"
-                        >
-                            <Trash2 size={12} />
-                        </button>
+                        {allowDelete && (
+                            <button
+                                type="button"
+                                onClick={() => void onDelete(task)}
+                                className="text-xs text-danger hover:underline font-medium flex items-center gap-1"
+                            >
+                                <Trash2 size={12} />
+                            </button>
+                        )}
                     </div>
                 </div>
             ) : (
@@ -342,7 +347,7 @@ function KanbanCard({
     );
 }
 
-function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onStatusChange }: KanbanBoardProps) {
+function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, canDeleteTask, onEdit, onDelete, onStatusChange }: KanbanBoardProps) {
     const [mobileActiveStatus, setMobileActiveStatus] = useState<Task["status"]>("Todo");
     const [showAllMobileTasks, setShowAllMobileTasks] = useState(false);
     const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
@@ -437,6 +442,7 @@ function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onS
                                         task={task}
                                         projectName={projectsMap?.get(task.projectId)}
                                         readOnly={isTaskReadOnly?.(task)}
+                                        allowDelete={canDeleteTask ? canDeleteTask(task) : true}
                                         onEdit={onEdit}
                                         onDelete={onDelete}
                                         onStatusChange={onStatusChange}
@@ -539,6 +545,7 @@ function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onS
                                                 task={task}
                                                 projectName={projectsMap?.get(task.projectId)}
                                                 readOnly={isTaskReadOnly?.(task)}
+                                                allowDelete={canDeleteTask ? canDeleteTask(task) : true}
                                                 isDragging={draggedTaskId === task.id}
                                                 onDragStart={handleDragStart}
                                                 onDragEnd={handleDragEnd}

@@ -3,19 +3,24 @@ import { Search, RefreshCw, Plus } from "lucide-react";
 
 import ProjectList from "../components/projects/ProjectList";
 import ProjectModal from "../components/projects/ProjectModal";
+import { useAuth } from "../hooks/useAuth";
 import { useProjects } from "../hooks/useProjects";
 import { useTasks } from "../hooks/useTasks";
 import { useToast } from "../hooks/useToast";
 import { calculateProjectProgress } from "../utils/projectProgress";
 import { connectRepository } from "../services/repositoryService";
+import { generateProjectBreakdown } from "../services/aiService";
+import { addWorkspaceNotification } from "../services/notificationService";
 import type { GithubRepo } from "../types/github";
 import type { ProjectFormData } from "../schemas/projectSchema";
 import type { Project } from "../types/project";
 
 type StatusFilter = "All" | Project["status"];
+type OwnershipFilter = "all" | "owned" | "shared";
 type SortOption = "newest" | "oldest" | "progress" | "name";
 
 function Projects() {
+    const { user } = useAuth();
     const {
         projects,
         loading,
@@ -27,17 +32,30 @@ function Projects() {
     } = useProjects();
 
     const { showToast } = useToast();
-    const { tasks } = useTasks();
+    const { tasks, createTask } = useTasks();
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingProject, setEditingProject] = useState<Project | null>(null);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
+    const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>("all");
     const [sortOption, setSortOption] = useState<SortOption>("newest");
+
+    const ownedCount = useMemo(
+        () => projects.filter((p) => p.user_id === user?.id).length,
+        [projects, user?.id]
+    );
+    const sharedCount = projects.length - ownedCount;
 
     const visibleProjects = useMemo(() => {
         let result = projects;
+
+        if (ownershipFilter === "owned") {
+            result = result.filter((p) => p.user_id === user?.id);
+        } else if (ownershipFilter === "shared") {
+            result = result.filter((p) => p.user_id !== user?.id);
+        }
 
         if (statusFilter !== "All") {
             result = result.filter((project) => project.status === statusFilter);
@@ -82,7 +100,7 @@ function Projects() {
         }
 
         return sorted;
-    }, [projects, tasks, searchTerm, statusFilter, sortOption]);
+    }, [projects, tasks, searchTerm, statusFilter, ownershipFilter, sortOption, user?.id]);
 
     function openCreateModal() {
         setEditingProject(null);
@@ -99,21 +117,62 @@ function Projects() {
         setEditingProject(null);
     }
 
-    async function handleSubmit(data: ProjectFormData, repoToConnect?: GithubRepo | null) {
+    async function handleSubmit(
+        data: ProjectFormData,
+        repoToConnect?: GithubRepo | null,
+        autoGenerateTasks?: boolean
+    ) {
         try {
             if (editingProject) {
                 await updateProject(editingProject.id, data);
                 showToast("Project updated successfully", "success");
             } else {
                 const newProject = await createProject(data);
+                let repoFailed = false;
+                let generatedCount = 0;
+
                 if (repoToConnect && newProject?.id) {
                     try {
                         await connectRepository(newProject.id, repoToConnect);
-                        showToast(`Project "${data.name}" created & linked to ${repoToConnect.name}!`, "success");
                     } catch (repoErr) {
                         console.warn("Failed to auto-connect repo:", repoErr);
-                        showToast("Project created, but repository linking failed.", "error");
+                        repoFailed = true;
                     }
+                }
+
+                if (autoGenerateTasks && newProject?.id && user?.id) {
+                    try {
+                        const suggested = await generateProjectBreakdown(data.name, data.description, false);
+                        const created = await Promise.all(
+                            suggested.map((item) =>
+                                createTask({
+                                    projectId: newProject.id,
+                                    userId: user.id,
+                                    title: item.title,
+                                    description: item.description,
+                                    status: "Todo",
+                                    priority: item.priority,
+                                    dueDate: null,
+                                })
+                            )
+                        );
+                        generatedCount = created.length;
+                        addWorkspaceNotification(user.id, {
+                            title: "AI Project Kickoff",
+                            message: `Created "${data.name}" with ${generatedCount} AI starter tasks.`,
+                            type: "ai",
+                        });
+                    } catch (aiErr) {
+                        console.warn("Auto task breakdown failed:", aiErr);
+                    }
+                }
+
+                if (repoFailed) {
+                    showToast("Project created, but repository linking failed.", "error");
+                } else if (generatedCount > 0) {
+                    showToast(`Created "${data.name}" with ${generatedCount} AI tasks!`, "success");
+                } else if (repoToConnect) {
+                    showToast(`Project "${data.name}" created & linked to ${repoToConnect.name}!`, "success");
                 } else {
                     showToast("Project created successfully", "success");
                 }
@@ -191,9 +250,49 @@ function Projects() {
         <div className="space-y-3.5 sm:space-y-6 max-w-full overflow-hidden">
             {/* Desktop Action Header */}
             <div className="hidden sm:flex items-center justify-between gap-3">
-                <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">
-                    All Workspace Projects ({projects.length})
-                </span>
+                <div className="flex items-center gap-3">
+                    <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">
+                        All Workspace Projects ({projects.length})
+                    </span>
+
+                    {sharedCount > 0 && (
+                        <div className="flex items-center p-0.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised text-[11px] font-semibold">
+                            <button
+                                type="button"
+                                onClick={() => setOwnershipFilter("all")}
+                                className={`px-2.5 py-1 rounded-lg transition-colors ${
+                                    ownershipFilter === "all"
+                                        ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
+                                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                                }`}
+                            >
+                                All ({projects.length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setOwnershipFilter("owned")}
+                                className={`px-2.5 py-1 rounded-lg transition-colors ${
+                                    ownershipFilter === "owned"
+                                        ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
+                                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                                }`}
+                            >
+                                Owned ({ownedCount})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setOwnershipFilter("shared")}
+                                className={`px-2.5 py-1 rounded-lg transition-colors ${
+                                    ownershipFilter === "shared"
+                                        ? "bg-white dark:bg-surface-dark text-blue-400 shadow-xs"
+                                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                                }`}
+                            >
+                                Shared ({sharedCount})
+                            </button>
+                        </div>
+                    )}
+                </div>
 
                 <button
                     type="button"

@@ -442,3 +442,81 @@ create index if not exists project_collaborators_email_lower_idx
 
 create unique index if not exists project_collaborators_project_email_uidx
     on public.project_collaborators (project_id, lower(email));
+
+-- -----------------------------------------------------------------------------
+-- 10. Real Project Owner Lookup RPC (So Collaborators See Actual Owner)
+-- -----------------------------------------------------------------------------
+
+create or replace function public.get_project_owner_info(p_project_id uuid)
+returns table (
+    user_id uuid,
+    email text,
+    display_name text
+)
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+    select
+        u.id as user_id,
+        u.email::text as email,
+        coalesce(
+            nullif(trim(u.raw_user_meta_data ->> 'username'), ''),
+            split_part(u.email::text, '@', 1)
+        ) as display_name
+    from public.projects p
+    join auth.users u on u.id = p.user_id
+    where p.id = p_project_id
+      and public.has_project_role(p_project_id, array['Owner', 'Admin', 'Contributor', 'Viewer']);
+$$;
+
+revoke all on function public.get_project_owner_info(uuid) from public;
+grant execute on function public.get_project_owner_info(uuid) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 11. Atomic Progress Sync Trigger (Fixes 403 When Contributors Mutate Tasks)
+-- -----------------------------------------------------------------------------
+
+create or replace function public.sync_project_progress_from_tasks()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_project_id uuid;
+    v_total integer;
+    v_completed integer;
+    v_progress integer;
+begin
+    v_project_id := coalesce(new.project_id, old.project_id);
+    if v_project_id is null then
+        return null;
+    end if;
+
+    select
+        count(*),
+        count(*) filter (where status = 'Completed')
+    into v_total, v_completed
+    from public.tasks
+    where project_id = v_project_id;
+
+    v_progress := case
+        when v_total > 0 then round((v_completed::numeric / v_total::numeric) * 100)::integer
+        else 0
+    end;
+
+    update public.projects
+    set progress = v_progress
+    where id = v_project_id;
+
+    return null;
+end;
+$$;
+
+drop trigger if exists trg_sync_project_progress on public.tasks;
+create trigger trg_sync_project_progress
+    after insert or update of status or delete on public.tasks
+    for each row
+    execute function public.sync_project_progress_from_tasks();
