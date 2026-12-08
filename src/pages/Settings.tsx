@@ -16,14 +16,20 @@ import {
     Laptop,
     Database,
     Bot,
+    Trash2,
+    Download,
+    Radio,
 } from "lucide-react";
 
 import Input from "../components/Input";
 import Button from "../components/Button";
 import { useAuth } from "../hooks/useAuth";
+import { useProjects } from "../hooks/useProjects";
+import { useTasks } from "../hooks/useTasks";
 import { useTheme } from "../hooks/useTheme";
 import { useToast } from "../hooks/useToast";
 import { useGithubConnection } from "../hooks/useGithubConnection";
+import { clearAllAiCache, getAiCacheStats } from "../services/aiService";
 import { getDisplayName, getInitial } from "../utils/user";
 import {
     usernameSchema,
@@ -38,9 +44,12 @@ type TabOption = "profile" | "integrations" | "appearance";
 
 function Settings() {
     const { user, updateUsername, updatePassword } = useAuth();
+    const { projects } = useProjects();
+    const { tasks } = useTasks();
     const { theme, toggleTheme } = useTheme();
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState<TabOption>("profile");
+    const [aiCacheCount, setAiCacheCount] = useState(() => getAiCacheStats().entries);
 
     const {
         connection: githubConnection,
@@ -82,6 +91,36 @@ function Settings() {
             const message = err instanceof Error ? err.message : "Failed to update password";
             showToast(message, "error");
         }
+    }
+
+    function handleClearAiCache() {
+        const cleared = clearAllAiCache();
+        setAiCacheCount(0);
+        showToast(
+            cleared > 0
+                ? `Cleared ${cleared} cached Gemini AI response(s).`
+                : "AI cache is already empty.",
+            "success"
+        );
+    }
+
+    function handleExportWorkspace() {
+        const payload = {
+            exportedAt: new Date().toISOString(),
+            account: getDisplayName(user),
+            projectsCount: projects.length,
+            tasksCount: tasks.length,
+            projects,
+            tasks,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `devboard-ai-export-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+        showToast("Workspace snapshot exported as JSON", "success");
     }
 
     return (
@@ -393,34 +432,70 @@ function Settings() {
                         </div>
                     </div>
 
-                    {/* System & Architecture Status Summary */}
-                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-3">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                            Workspace Diagnostics & Infrastructure
-                        </h3>
+                    {/* Live Workspace Diagnostics & Controls */}
+                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                Workspace Diagnostics & Controls
+                            </h3>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <button
+                                    type="button"
+                                    onClick={handleClearAiCache}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-ember/40 hover:text-ember transition-colors"
+                                >
+                                    <Trash2 size={13} />
+                                    <span>Clear AI Cache ({aiCacheCount})</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleExportWorkspace}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ember/10 border border-ember/30 text-xs font-semibold text-ember hover:bg-ember/20 transition-colors"
+                                >
+                                    <Download size={13} />
+                                    <span>Export JSON</span>
+                                </button>
+                            </div>
+                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised flex items-center gap-2.5">
                                 <Database size={16} className="text-signal shrink-0" />
                                 <div>
-                                    <p className="text-[10px] text-slate-400">Database</p>
-                                    <p className="text-xs font-bold text-slate-900 dark:text-white">Supabase PostgreSQL</p>
+                                    <p className="text-[10px] text-slate-400">Database & RLS</p>
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                                        {projects.length} Projects · {tasks.length} Tasks
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised flex items-center gap-2.5">
+                                <Radio size={16} className="text-signal shrink-0" />
+                                <div>
+                                    <p className="text-[10px] text-slate-400">Realtime Sync</p>
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                                        {user?.id ? "Subscribed Live" : "Offline"}
+                                    </p>
                                 </div>
                             </div>
 
                             <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised flex items-center gap-2.5">
                                 <Bot size={16} className="text-ember shrink-0" />
                                 <div>
-                                    <p className="text-[10px] text-slate-400">AI Intelligence</p>
-                                    <p className="text-xs font-bold text-slate-900 dark:text-white">Gemini 2.5 Flash</p>
+                                    <p className="text-[10px] text-slate-400">AI Proxy Cache</p>
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                                        {aiCacheCount} Cached Entries
+                                    </p>
                                 </div>
                             </div>
 
                             <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised flex items-center gap-2.5">
                                 <Sparkles size={16} className="text-purple-400 shrink-0" />
                                 <div>
-                                    <p className="text-[10px] text-slate-400">Version</p>
-                                    <p className="text-xs font-bold text-slate-900 dark:text-white">v1.0.0 AI Edition</p>
+                                    <p className="text-[10px] text-slate-400">GitHub Integration</p>
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                                        {githubConnection ? `@${githubConnection.githubUsername}` : "Public Mode Only"}
+                                    </p>
                                 </div>
                             </div>
                         </div>

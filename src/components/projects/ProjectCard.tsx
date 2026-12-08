@@ -81,7 +81,7 @@ function ProjectCard({
                         <h2 className="text-base sm:text-xl font-semibold text-slate-900 dark:text-white truncate group-hover:text-ember transition-colors">
                             {project.name}
                         </h2>
-                        <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm line-clamp-2 leading-relaxed break-words">
+                        <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm line-clamp-2 leading-relaxed wrap-break-word">
                             {project.description}
                         </p>
                     </div>

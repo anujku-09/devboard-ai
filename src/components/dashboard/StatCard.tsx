@@ -6,6 +6,7 @@ interface StatCardProps {
     subtitle: string;
     icon: LucideIcon;
     accent?: "ember" | "signal" | "danger";
+    onClick?: () => void;
 }
 
 const accentStyles: Record<string, { icon: string; border: string }> = {
@@ -29,10 +30,26 @@ function StatCard({
     subtitle,
     icon: Icon,
     accent = "ember",
+    onClick,
 }: StatCardProps) {
     return (
         <div
-            className={`rounded-xl sm:rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-3 sm:p-5 shadow-xs transition-all duration-200 ${accentStyles[accent].border}`}
+            onClick={onClick}
+            role={onClick ? "button" : undefined}
+            tabIndex={onClick ? 0 : undefined}
+            onKeyDown={
+                onClick
+                    ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              onClick();
+                          }
+                      }
+                    : undefined
+            }
+            className={`rounded-xl sm:rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-3 sm:p-5 shadow-xs transition-all duration-200 ${accentStyles[accent].border} ${
+                onClick ? "cursor-pointer hover:border-ember/40 hover:-translate-y-0.5" : ""
+            }`}
         >
             <div className="flex items-center justify-between gap-1.5 min-w-0">
                 <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">

@@ -1,16 +1,35 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ListTodo } from "lucide-react";
 
 import TaskItem from "./TaskItem";
 import { useTasks } from "../../hooks/useTasks";
+import { useProjects } from "../../hooks/useProjects";
+import { useToast } from "../../hooks/useToast";
+import type { Task } from "../../types/task";
 
 function RecentTasks() {
-    const { tasks, loading } = useTasks();
+    const { tasks, memberProfiles, loading, updateTask } = useTasks();
+    const { projects } = useProjects();
+    const { showToast } = useToast();
+
+    const projectsMap = useMemo(
+        () => new Map(projects.map((p) => [p.id, p.name])),
+        [projects]
+    );
 
     const recentTasks = [...tasks]
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         .slice(0, 5);
+
+    async function handleCycleStatus(task: Task, nextStatus: Task["status"]) {
+        try {
+            await updateTask({ ...task, status: nextStatus });
+        } catch (err) {
+            showToast(err instanceof Error ? err.message : "Unable to update task status.", "error");
+        }
+    }
 
     return (
         <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm p-4 sm:p-6 max-w-full overflow-hidden">
@@ -73,7 +92,12 @@ function RecentTasks() {
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ duration: 0.25, delay: index * 0.05 }}
                         >
-                            <TaskItem task={task} />
+                            <TaskItem
+                                task={task}
+                                projectName={projectsMap.get(task.projectId)}
+                                assigneeName={task.assigneeId ? memberProfiles[task.assigneeId]?.displayName : undefined}
+                                onCycleStatus={handleCycleStatus}
+                            />
                         </motion.div>
                     ))}
                 </div>

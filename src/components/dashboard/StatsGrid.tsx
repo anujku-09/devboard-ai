@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import {
     FolderKanban,
     PlayCircle,
@@ -9,6 +10,7 @@ import StatCard from "./StatCard";
 import { useProjects } from "../../hooks/useProjects";
 
 function StatsGrid() {
+    const navigate = useNavigate();
     const { projects, loading } = useProjects();
 
     const total = projects.length;
@@ -23,6 +25,7 @@ function StatsGrid() {
             subtitle: total === 0 ? "Create one" : `${active} active`,
             icon: FolderKanban,
             accent: "ember" as const,
+            onClick: () => navigate("/projects"),
         },
         {
             title: "Active",
@@ -30,6 +33,7 @@ function StatsGrid() {
             subtitle: "In progress",
             icon: PlayCircle,
             accent: "signal" as const,
+            onClick: () => navigate("/projects?status=Active"),
         },
         {
             title: "Completed",
@@ -37,6 +41,7 @@ function StatsGrid() {
             subtitle: total > 0 ? `${Math.round((completed / total) * 100)}% done` : "0 done",
             icon: CheckCircle2,
             accent: "signal" as const,
+            onClick: () => navigate("/projects?status=Completed"),
         },
         {
             title: "On Hold",
@@ -44,6 +49,7 @@ function StatsGrid() {
             subtitle: "Attention",
             icon: PauseCircle,
             accent: "danger" as const,
+            onClick: () => navigate("/projects?status=On+Hold"),
         },
     ];
 

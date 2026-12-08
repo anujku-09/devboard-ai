@@ -15,6 +15,7 @@ import {
     Loader2,
     Lock,
     Globe,
+    Search,
 } from "lucide-react";
 import { useProjects } from "../hooks/useProjects";
 import { useGithubConnection } from "../hooks/useGithubConnection";
@@ -49,6 +50,7 @@ function RepositoryHub() {
     const [githubRepos, setGithubRepos] = useState<GithubRepo[]>([]);
     const [reposLoading, setReposLoading] = useState(false);
     const [importingRepoId, setImportingRepoId] = useState<number | null>(null);
+    const [importSearchQuery, setImportSearchQuery] = useState("");
 
     // Modal state for linking a repo to an existing project
     const [pickerTargetProject, setPickerTargetProject] = useState<Project | null>(null);
@@ -151,7 +153,7 @@ function RepositoryHub() {
                 name: formattedName,
                 description: repo.description || `Developer project repository for ${repo.name}.`,
                 status: "Active",
-                progress: 10,
+                progress: 0,
             });
 
             if (newProject?.id) {
@@ -163,6 +165,7 @@ function RepositoryHub() {
                     title: "GitHub Repository Imported",
                     message: `Created project "${formattedName}" and linked with ${repo.fullName}.`,
                     type: "success",
+                    linkPath: newProject?.id ? `/projects/${newProject.id}` : "/repositories",
                 });
             }
 
@@ -179,11 +182,24 @@ function RepositoryHub() {
 
     const connectedProjectIds = new Set(connections.map((c) => c.projectId));
 
-    // Available unimported GitHub repositories
+    // Available unimported GitHub repositories (with search filtering)
     const unimportedRepos = useMemo(() => {
         const connectedFullNames = new Set(connections.map((c) => c.fullName.toLowerCase()));
         return githubRepos.filter((r) => !connectedFullNames.has(r.fullName.toLowerCase()));
     }, [githubRepos, connections]);
+
+    const filteredImportRepos = useMemo(() => {
+        const q = importSearchQuery.trim().toLowerCase();
+        if (!q) return unimportedRepos.slice(0, 6);
+        return unimportedRepos
+            .filter(
+                (r) =>
+                    r.name.toLowerCase().includes(q) ||
+                    r.fullName.toLowerCase().includes(q) ||
+                    (r.description ?? "").toLowerCase().includes(q)
+            )
+            .slice(0, 9);
+    }, [unimportedRepos, importSearchQuery]);
 
     const isLoading = projectsLoading || connectionsLoading;
 
@@ -258,20 +274,38 @@ function RepositoryHub() {
             {/* Zero-Fatigue 1-Click Import Section */}
             {githubConnection && unimportedRepos.length > 0 && (
                 <div className="rounded-2xl border border-ember/30 bg-ember/5 p-4 sm:p-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div>
                             <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                                 <Plus size={16} className="text-ember" />
                                 <span>Quick Import from GitHub ({reposLoading ? "scanning..." : `${unimportedRepos.length} available`})</span>
                             </h3>
                             <p className="text-xs text-slate-500 dark:text-slate-400">
-                                Avoid manual typing. Click import to create a project and link the repository automatically.
+                                Search any repository and click import to create a project and link it automatically.
                             </p>
                         </div>
+
+                        {unimportedRepos.length > 3 && (
+                            <div className="relative w-full sm:w-64 shrink-0">
+                                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="text"
+                                    value={importSearchQuery}
+                                    onChange={(e) => setImportSearchQuery(e.target.value)}
+                                    placeholder="Filter repositories..."
+                                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-ember"
+                                />
+                            </div>
+                        )}
                     </div>
 
+                    {filteredImportRepos.length === 0 ? (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
+                            No unimported repositories match "{importSearchQuery}".
+                        </p>
+                    ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
-                        {unimportedRepos.slice(0, 6).map((repo) => (
+                        {filteredImportRepos.map((repo) => (
                             <div
                                 key={repo.id}
                                 className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark flex flex-col justify-between gap-3 shadow-xs"
@@ -317,6 +351,7 @@ function RepositoryHub() {
                             </div>
                         ))}
                     </div>
+                    )}
                 </div>
             )}
 
@@ -371,9 +406,16 @@ function RepositoryHub() {
                                                 </p>
                                             </div>
 
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 shrink-0">
-                                                {project.status}
-                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {project.user_id !== user?.id && collabRoles[project.id] && (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border border-blue-500/30 bg-blue-500/10 text-blue-400">
+                                                        {collabRoles[project.id]}
+                                                    </span>
+                                                )}
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200">
+                                                    {project.status}
+                                                </span>
+                                            </div>
                                         </div>
 
                                         {/* GitHub Repo Badge */}

@@ -37,14 +37,6 @@ function GithubActivityChart() {
     const [metricsError, setMetricsError] = useState<string | null>(null);
 
     const loadMetrics = useCallback(async (forceRefresh: boolean = false) => {
-        if (!connection) {
-            setRepoConnections([]);
-            setCommits([]);
-            setPullRequests([]);
-            setMetricsError(null);
-            return;
-        }
-
         setMetricsLoading(true);
         setMetricsError(null);
 
@@ -56,7 +48,8 @@ function GithubActivityChart() {
             const repos = await getAllRepositoryConnections();
             setRepoConnections(repos);
 
-            if (repos.length === 0) {
+            const fetchableRepos = repos.filter((r) => Boolean(connection) || !r.private);
+            if (fetchableRepos.length === 0) {
                 setCommits([]);
                 setPullRequests([]);
                 return;
@@ -64,14 +57,14 @@ function GithubActivityChart() {
 
             // Deduplicate if multiple workspace projects link the same GitHub repository
             const uniqueRepos = Array.from(
-                new Map(repos.map((r) => [r.fullName.toLowerCase(), r])).values()
+                new Map(fetchableRepos.map((r) => [r.fullName.toLowerCase(), r])).values()
             ).slice(0, 5);
 
             const results = await Promise.allSettled(
                 uniqueRepos.map(async (repo) => {
                     const [repoCommits, repoPRs] = await Promise.all([
-                        listCommits(repo.owner, repo.name, repo.defaultBranch, forceRefresh),
-                        listPullRequests(repo.owner, repo.name, forceRefresh),
+                        listCommits(repo.owner, repo.name, repo.defaultBranch, forceRefresh, !repo.private),
+                        listPullRequests(repo.owner, repo.name, forceRefresh, !repo.private),
                     ]);
                     return { repoCommits, repoPRs };
                 })
@@ -109,28 +102,29 @@ function GithubActivityChart() {
     }, [connection]);
 
     useEffect(() => {
-        if (authLoading || !connection) return;
+        if (authLoading) return;
         let active = true;
 
         void getAllRepositoryConnections()
             .then(async (repos) => {
                 if (!active) return;
                 setRepoConnections(repos);
-                if (repos.length === 0) {
+                const fetchableRepos = repos.filter((r) => Boolean(connection) || !r.private);
+                if (fetchableRepos.length === 0) {
                     setCommits([]);
                     setPullRequests([]);
                     return;
                 }
 
                 const uniqueRepos = Array.from(
-                    new Map(repos.map((r) => [r.fullName.toLowerCase(), r])).values()
+                    new Map(fetchableRepos.map((r) => [r.fullName.toLowerCase(), r])).values()
                 ).slice(0, 5);
 
                 const results = await Promise.allSettled(
                     uniqueRepos.map(async (repo) => {
                         const [repoCommits, repoPRs] = await Promise.all([
-                            listCommits(repo.owner, repo.name, repo.defaultBranch, false),
-                            listPullRequests(repo.owner, repo.name, false),
+                            listCommits(repo.owner, repo.name, repo.defaultBranch, false, !repo.private),
+                            listPullRequests(repo.owner, repo.name, false, !repo.private),
                         ]);
                         return { repoCommits, repoPRs };
                     })
@@ -237,7 +231,7 @@ function GithubActivityChart() {
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
-                    {connection && (
+                    {(connection || repoConnections.some((r) => !r.private)) && (
                         <button
                             type="button"
                             onClick={() => void loadMetrics(true)}
@@ -255,6 +249,10 @@ function GithubActivityChart() {
                             <CheckCircle size={12} />
                             Connected
                         </span>
+                    ) : repoConnections.some((r) => !r.private) ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-blue-500/20 bg-blue-500/10 text-blue-400 text-[11px] sm:text-xs font-semibold">
+                            Public Feed
+                        </span>
                     ) : (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-300 dark:border-white/10 text-slate-500 text-[11px] sm:text-xs font-semibold">
                             Disconnected
@@ -265,12 +263,12 @@ function GithubActivityChart() {
 
             {authLoading ? (
                 <div className="h-36 rounded-xl bg-slate-200/60 dark:bg-white/5 animate-pulse" />
-            ) : connection ? (
+            ) : connection || repoConnections.some((r) => !r.private) ? (
                 <div className="space-y-3 sm:space-y-4">
                     {/* Account Bar */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-3">
                         <div className="flex items-center gap-3 min-w-0">
-                            {connection.avatarUrl ? (
+                            {connection?.avatarUrl ? (
                                 <img
                                     src={connection.avatarUrl}
                                     alt={connection.githubUsername}
@@ -278,12 +276,12 @@ function GithubActivityChart() {
                                 />
                             ) : (
                                 <span className="h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-ember/10 text-ember flex items-center justify-center font-bold shrink-0 text-xs sm:text-sm">
-                                    {connection.githubUsername.charAt(0).toUpperCase()}
+                                    {connection ? connection.githubUsername.charAt(0).toUpperCase() : "GH"}
                                 </span>
                             )}
                             <div className="min-w-0 flex-1">
                                 <p className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
-                                    @{connection.githubUsername}
+                                    {connection ? `@${connection.githubUsername}` : "Public Project Repositories"}
                                 </p>
                                 <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
                                     {repoConnections.length > 0
@@ -294,11 +292,11 @@ function GithubActivityChart() {
                         </div>
 
                         <Link
-                            to={repoConnections.length > 0 ? "/repositories" : "/settings"}
+                            to={connection && repoConnections.length > 0 ? "/repositories" : "/settings"}
                             className="inline-flex items-center gap-1.5 text-xs font-medium text-ember hover:underline shrink-0 self-start sm:self-auto"
                         >
                             <ExternalLink size={13} />
-                            <span>{repoConnections.length > 0 ? "Repo Hub" : "Settings"}</span>
+                            <span>{connection ? (repoConnections.length > 0 ? "Repo Hub" : "Settings") : "Connect OAuth"}</span>
                         </Link>
                     </div>
 

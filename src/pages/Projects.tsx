@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search, RefreshCw, Plus } from "lucide-react";
 
 import ProjectList from "../components/projects/ProjectList";
@@ -34,11 +35,18 @@ function Projects() {
     const { showToast } = useToast();
     const { tasks, createTask } = useTasks();
 
+    const [searchParams, setSearchParams] = useSearchParams();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingProject, setEditingProject] = useState<Project | null>(null);
 
     const [searchTerm, setSearchTerm] = useState("");
-    const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => {
+        const param = searchParams.get("status");
+        if (param === "Active" || param === "Completed" || param === "On Hold") {
+            return param;
+        }
+        return "All";
+    });
     const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>("all");
     const [sortOption, setSortOption] = useState<SortOption>("newest");
 
@@ -115,6 +123,11 @@ function Projects() {
     function closeModal() {
         setIsModalOpen(false);
         setEditingProject(null);
+        if (searchParams.has("new")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("new");
+            setSearchParams(next, { replace: true });
+        }
     }
 
     async function handleSubmit(
@@ -375,7 +388,7 @@ function Projects() {
             )}
 
             <ProjectModal
-                open={isModalOpen}
+                open={isModalOpen || searchParams.get("new") === "1"}
                 onClose={closeModal}
                 onSubmit={handleSubmit}
                 initialValues={

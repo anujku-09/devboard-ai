@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Plus, RefreshCw, LayoutGrid, List, Filter, Calendar as CalendarIcon, Search, GitPullRequest, AlertCircle, UserCheck } from "lucide-react";
 import TaskList from "../components/tasks/TaskList";
 import KanbanBoard from "../components/tasks/KanbanBoard";
@@ -33,15 +34,16 @@ function Tasks() {
     syncGithubLinkStates,
   } = useTasks();
   const { projects, loading: projectsLoading } = useProjects();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [open, setOpen] = useState(false);
   const [initialDueDate, setInitialDueDate] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "calendar">("kanban");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("All");
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [assignedToMeOnly, setAssignedToMeOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(() => searchParams.get("overdue") === "1");
+  const [assignedToMeOnly, setAssignedToMeOnly] = useState(() => searchParams.get("mine") === "1");
   const [syncingGithub, setSyncingGithub] = useState(false);
   const [collabRoles, setCollabRoles] = useState<Record<string, CollaboratorRole>>({});
 
@@ -193,6 +195,11 @@ function Tasks() {
       setOpen(false);
       setSelectedTask(null);
       setInitialDueDate(null);
+      if (searchParams.has("new")) {
+        const next = new URLSearchParams(searchParams);
+        next.delete("new");
+        setSearchParams(next, { replace: true });
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to save task", "error");
       throw err;
@@ -408,6 +415,7 @@ function Tasks() {
                 setPriorityFilter("All");
                 setOverdueOnly(false);
                 setAssignedToMeOnly(false);
+                setSearchParams({}, { replace: true });
               }}
               className="text-xs font-semibold text-ember hover:underline px-1.5"
             >
@@ -467,7 +475,7 @@ function Tasks() {
         />
       )}
 
-      {open ? (
+      {open || (canCreateAnyTask && searchParams.get("new") === "1") ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-4 backdrop-blur-sm">
           <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <TaskModal
@@ -483,6 +491,11 @@ function Tasks() {
                 setOpen(false);
                 setSelectedTask(null);
                 setInitialDueDate(null);
+                if (searchParams.has("new")) {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete("new");
+                  setSearchParams(next, { replace: true });
+                }
               }}
               onSubmit={handleSubmit}
             />

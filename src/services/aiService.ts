@@ -100,6 +100,39 @@ export function invalidateAiCache(cacheKey: string): void {
     }
 }
 
+export function getAiCacheStats(): { entries: number } {
+    try {
+        let entries = 0;
+        for (let i = 0; i < localStorage.length; i += 1) {
+            const key = localStorage.key(i);
+            if (key?.startsWith(CACHE_PREFIX)) {
+                entries += 1;
+            }
+        }
+        return { entries };
+    } catch {
+        return { entries: 0 };
+    }
+}
+
+export function clearAllAiCache(): number {
+    try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+            const key = localStorage.key(i);
+            if (key?.startsWith(CACHE_PREFIX)) {
+                keysToRemove.push(key);
+            }
+        }
+        for (const key of keysToRemove) {
+            localStorage.removeItem(key);
+        }
+        return keysToRemove.length;
+    } catch {
+        return 0;
+    }
+}
+
 export async function cacheAiResponse<T>(
     cacheKey: string,
     fetcher: () => Promise<T>,

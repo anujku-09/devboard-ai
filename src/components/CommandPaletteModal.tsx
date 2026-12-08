@@ -14,6 +14,8 @@ import {
     Moon,
     ArrowRight,
     X,
+    Plus,
+    UserCheck,
 } from "lucide-react";
 
 import { useProjects } from "../hooks/useProjects";
@@ -87,12 +89,45 @@ function CommandPaletteModal({ open, onClose }: CommandPaletteModalProps) {
                 subtitle: `${t.status} · ${t.priority}${projectMap.get(t.projectId) ? ` · ${projectMap.get(t.projectId)}` : ""}`,
                 icon: <CheckSquare size={15} className="text-signal shrink-0" />,
                 onSelect: () => {
-                    navigate("/tasks");
+                    navigate(`/tasks?q=${encodeURIComponent(t.title)}`);
                     onClose();
                 },
             }));
 
         const rawActions: PaletteItem[] = [
+            {
+                id: "act-new-task",
+                group: "Quick Actions",
+                title: "Create New Task",
+                subtitle: "Open quick task creation with AI & GitHub link",
+                icon: <Plus size={15} className="text-ember shrink-0" />,
+                onSelect: () => {
+                    navigate("/tasks?new=1");
+                    onClose();
+                },
+            },
+            {
+                id: "act-new-project",
+                group: "Quick Actions",
+                title: "Create New Project",
+                subtitle: "Start from a template or GitHub repo",
+                icon: <Plus size={15} className="text-signal shrink-0" />,
+                onSelect: () => {
+                    navigate("/projects?new=1");
+                    onClose();
+                },
+            },
+            {
+                id: "act-my-tasks",
+                group: "Quick Actions",
+                title: "View My Assigned Tasks",
+                subtitle: "Filter Kanban & task board to tasks assigned to you",
+                icon: <UserCheck size={15} className="text-ember shrink-0" />,
+                onSelect: () => {
+                    navigate("/tasks?mine=1");
+                    onClose();
+                },
+            },
             {
                 id: "act-dashboard",
                 group: "Quick Actions",

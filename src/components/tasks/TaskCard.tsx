@@ -41,14 +41,14 @@ function CollapsibleTaskDescription({ description }: { description: string }) {
 
   if (!isLong) {
     return (
-      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
+      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed wrap-break-word">
         {description}
       </p>
     );
   }
 
   return (
-    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
+    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed wrap-break-word">
       {expanded ? description : `${description.slice(0, 50)}... `}
       <button
         type="button"
@@ -103,10 +103,10 @@ function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onE
           {projectName && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 text-[10px] font-semibold border border-slate-200/60 dark:border-white/10 w-fit mb-1">
               <Folder size={10} className="text-ember shrink-0" />
-              <span className="truncate max-w-[140px]">{projectName}</span>
+              <span className="truncate max-w-35">{projectName}</span>
             </span>
           )}
-          <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white leading-snug break-words">
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white leading-snug wrap-break-word">
             {task.title}
           </h2>
           {task.description && (
