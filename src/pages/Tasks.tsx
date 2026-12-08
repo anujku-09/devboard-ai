@@ -40,12 +40,20 @@ function Tasks() {
   const [initialDueDate, setInitialDueDate] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "calendar">("kanban");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("All");
-  const [overdueOnly, setOverdueOnly] = useState(() => searchParams.get("overdue") === "1");
-  const [assignedToMeOnly, setAssignedToMeOnly] = useState(() => searchParams.get("mine") === "1");
   const [syncingGithub, setSyncingGithub] = useState(false);
   const [collabRoles, setCollabRoles] = useState<Record<string, CollaboratorRole>>({});
+
+  const searchQuery = searchParams.get("q") ?? "";
+  const overdueOnly = searchParams.get("overdue") === "1";
+  const assignedToMeOnly = searchParams.get("mine") === "1";
+
+  function updateSearchParam(key: string, value: string | null) {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace: true });
+  }
 
   useEffect(() => {
     if (!user?.email) return;
@@ -362,7 +370,7 @@ function Tasks() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => updateSearchParam("q", e.target.value || null)}
             placeholder="Filter tasks by title or description..."
             className="w-full pl-9 pr-3 py-1.5 sm:py-2 text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark-raised text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-ember focus:ring-2 focus:ring-ember/20 transition-colors"
           />
@@ -383,7 +391,7 @@ function Tasks() {
 
           <button
             type="button"
-            onClick={() => setAssignedToMeOnly((prev) => !prev)}
+            onClick={() => updateSearchParam("mine", assignedToMeOnly ? null : "1")}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-semibold transition-colors ${
               assignedToMeOnly
                 ? "border-ember/40 bg-ember/10 text-ember"
@@ -396,7 +404,7 @@ function Tasks() {
 
           <button
             type="button"
-            onClick={() => setOverdueOnly((prev) => !prev)}
+            onClick={() => updateSearchParam("overdue", overdueOnly ? null : "1")}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-semibold transition-colors ${
               overdueOnly
                 ? "border-danger/40 bg-danger/10 text-danger"
@@ -411,10 +419,7 @@ function Tasks() {
             <button
               type="button"
               onClick={() => {
-                setSearchQuery("");
                 setPriorityFilter("All");
-                setOverdueOnly(false);
-                setAssignedToMeOnly(false);
                 setSearchParams({}, { replace: true });
               }}
               className="text-xs font-semibold text-ember hover:underline px-1.5"

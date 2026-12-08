@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, UserCheck, AlertCircle } from "lucide-react";
+import { Plus, UserCheck, AlertCircle, CheckCircle2, Sparkles, X, ArrowRight } from "lucide-react";
 import StatsGrid from "../components/dashboard/StatsGrid";
 import RecentTasks from "../components/dashboard/RecentTasks";
 import ProjectProgress from "../components/dashboard/ProjectProgress";
@@ -11,13 +12,37 @@ import ProjectHealthGrid from "../components/analytics/ProjectHealthGrid";
 import { useAuth } from "../hooks/useAuth";
 import { useTasks } from "../hooks/useTasks";
 import { useProjects } from "../hooks/useProjects";
+import { useGithubConnection } from "../hooks/useGithubConnection";
 import { getDisplayName } from "../utils/user";
 import { isDateOverdue } from "../utils/time";
 
 function Dashboard() {
     const { user } = useAuth();
-    const { tasks } = useTasks();
-    const { projects } = useProjects();
+    const { tasks, loading: tasksLoading } = useTasks();
+    const { projects, loading: projectsLoading } = useProjects();
+    const { connection: githubConnection } = useGithubConnection();
+    const [onboardingDismissed, setOnboardingDismissed] = useState(() => {
+        try {
+            return localStorage.getItem("devboard_onboarding_dismissed") === "1";
+        } catch {
+            return false;
+        }
+    });
+
+    function handleDismissOnboarding() {
+        setOnboardingDismissed(true);
+        try {
+            localStorage.setItem("devboard_onboarding_dismissed", "1");
+        } catch {
+            // Ignore storage errors
+        }
+    }
+
+    const showQuickstart =
+        !projectsLoading &&
+        !tasksLoading &&
+        !onboardingDismissed &&
+        (projects.length === 0 || tasks.length === 0);
 
     const myOpenTasksCount = tasks.filter(
         (t) => user?.id && t.assigneeId === user.id && t.status !== "Completed"
@@ -68,6 +93,79 @@ function Dashboard() {
                     </Link>
                 </div>
             </div>
+
+            {showQuickstart && (
+                <div className="rounded-2xl border border-ember/30 bg-ember/5 p-4 sm:p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <Sparkles size={16} className="text-ember shrink-0" />
+                            <div>
+                                <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                                    Workspace Quickstart
+                                </h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Complete these 3 steps to unlock live AI sprint diagnostics and GitHub tracking.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleDismissOnboarding}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors"
+                            aria-label="Dismiss quickstart"
+                        >
+                            <X size={15} />
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        {[
+                            {
+                                done: Boolean(githubConnection),
+                                step: "1. Connect GitHub",
+                                desc: "Sync repos, commits, PRs & issues.",
+                                to: "/settings",
+                            },
+                            {
+                                done: projects.length > 0,
+                                step: "2. Create or Import Project",
+                                desc: "Start from template or 1-click GitHub import.",
+                                to: "/projects?new=1",
+                            },
+                            {
+                                done: tasks.length > 0,
+                                step: "3. Generate Tasks with AI",
+                                desc: "Use AI Breakdown or add your first task.",
+                                to: projects.length > 0 ? `/projects/${projects[0].id}` : "/tasks?new=1",
+                            },
+                        ].map((item) => (
+                            <Link
+                                key={item.step}
+                                to={item.to}
+                                className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition-colors ${
+                                    item.done
+                                        ? "border-signal/30 bg-signal/5 text-signal"
+                                        : "border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark hover:border-ember/40"
+                                }`}
+                            >
+                                <div className="min-w-0">
+                                    <p className="text-xs font-bold flex items-center gap-1.5 text-slate-900 dark:text-white">
+                                        <CheckCircle2
+                                            size={13}
+                                            className={item.done ? "text-signal shrink-0" : "text-slate-300 dark:text-slate-600 shrink-0"}
+                                        />
+                                        <span className="truncate">{item.step}</span>
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                        {item.desc}
+                                    </p>
+                                </div>
+                                <ArrowRight size={13} className="text-slate-400 shrink-0" />
+                            </Link>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             <StatsGrid />
 
