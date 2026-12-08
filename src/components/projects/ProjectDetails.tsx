@@ -120,7 +120,7 @@ function ProjectTaskRow({
             {task.title}
           </p>
           {overdue && (
-            <span className="px-1.5 py-0.2 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold shrink-0">
               Overdue
             </span>
           )}
@@ -548,7 +548,7 @@ function ProjectDetails() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs min-w-0"
+          className="glass-card p-4 sm:p-6 min-w-0"
         >
           <div className="flex items-center gap-3">
             <div className="rounded-2xl bg-ember/10 p-2 text-ember shrink-0">
@@ -606,7 +606,7 @@ function ProjectDetails() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.05 }}
-          className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs min-w-0"
+          className="glass-card p-4 sm:p-6 min-w-0"
         >
           <div className="flex items-center gap-3">
             <div className="rounded-2xl bg-signal/10 p-2 text-signal shrink-0">
@@ -634,7 +634,7 @@ function ProjectDetails() {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.1 }}
-        className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs min-w-0"
+        className="glass-card p-4 sm:p-6 min-w-0"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -726,7 +726,7 @@ function ProjectDetails() {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.2 }}
-        className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs min-w-0"
+        className="glass-card p-4 sm:p-6 min-w-0"
       >
         <div className="flex items-center gap-3">
           <div className="rounded-2xl bg-ember/10 p-2 text-ember shrink-0">

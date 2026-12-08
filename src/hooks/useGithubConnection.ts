@@ -8,11 +8,25 @@ import {
 } from "../services/githubService";
 import type { GithubConnection } from "../types/github";
 
+function readOAuthUrlError(): string | null {
+    if (typeof window === "undefined") return null;
+    const params = new URLSearchParams(window.location.search);
+    const errorCode = params.get("error_code");
+    const errorDesc = params.get("error_description");
+    const errorParam = params.get("error");
+
+    if (!errorCode && !errorParam) return null;
+    if (errorCode === "identity_already_exists") {
+        return "This GitHub account is already linked to another DevBoard AI user account. Please log into that account in Supabase to unlink it, or use a different GitHub account.";
+    }
+    return errorDesc || errorParam || "Failed to link GitHub account.";
+}
+
 export function useGithubConnection() {
     const [connection, setConnection] = useState<GithubConnection | null>(null);
     const [loading, setLoading] = useState(true);
     const [connecting, setConnecting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(readOAuthUrlError);
 
     const refresh = useCallback(async () => {
         setLoading(true);
@@ -27,29 +41,32 @@ export function useGithubConnection() {
         }
     }, []);
 
-    // Check URL parameters for OAuth errors (e.g. identity_already_exists)
+    // Clean URL query string after OAuth redirect error detection
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
-        const errorCode = params.get("error_code");
-        const errorDesc = params.get("error_description");
-        const errorParam = params.get("error");
-
-        if (errorCode || errorParam) {
-            if (errorCode === "identity_already_exists") {
-                setError(
-                    "This GitHub account is already linked to another DevBoard AI user account. Please log into that account in Supabase to unlink it, or use a different GitHub account."
-                );
-            } else {
-                setError(errorDesc || errorParam || "Failed to link GitHub account.");
-            }
-            // Clean URL query string
+        if (params.get("error_code") || params.get("error")) {
             window.history.replaceState({}, document.title, window.location.pathname);
         }
     }, []);
 
     useEffect(() => {
-        void refresh();
-    }, [refresh]);
+        let active = true;
+        void getGithubConnection()
+            .then((existing) => {
+                if (active) setConnection(existing);
+            })
+            .catch((err) => {
+                if (active) {
+                    setError(err instanceof Error ? err.message : "Failed to load GitHub connection.");
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         const unwatch = watchForGithubProviderToken((newConnection) => {
@@ -91,5 +108,6 @@ export function useGithubConnection() {
         error,
         connect,
         disconnect,
+        refresh,
     };
 }

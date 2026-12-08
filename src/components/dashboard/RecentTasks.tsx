@@ -32,9 +32,9 @@ function RecentTasks() {
     }
 
     return (
-        <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm p-4 sm:p-6 max-w-full overflow-hidden">
+        <div className="glass-card p-4 sm:p-6 max-w-full overflow-hidden">
             <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="font-display text-base sm:text-xl font-semibold text-slate-900 dark:text-white">
+                <h2 className="font-display tracking-tight text-base sm:text-xl font-bold text-slate-900 dark:text-white">
                     Recent Tasks
                 </h2>
 

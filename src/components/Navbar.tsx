@@ -63,13 +63,13 @@ function Navbar({ isOpen, setIsOpen }: NavbarProps) {
 
     return (
         <>
-            <header className="h-16 shrink-0 bg-white/80 dark:bg-surface-dark/80 backdrop-blur-xl border-b border-slate-200 dark:border-white/10 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30 shadow-xs">
+            <header className="h-16 shrink-0 bg-white/75 dark:bg-surface-dark/70 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/8 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30 shadow-2xs">
                 {/* Left Section */}
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                     {/* Hamburger toggle for mobile */}
                     <button
                         onClick={() => setIsOpen(!isOpen)}
-                        className="md:hidden p-2 rounded-xl bg-slate-100 dark:bg-surface-dark-raised text-slate-700 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors shrink-0"
+                        className="md:hidden p-2 rounded-xl bg-slate-100/90 dark:bg-surface-dark-raised text-slate-700 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors shrink-0 border border-slate-200/80 dark:border-white/10"
                         aria-label="Toggle navigation menu"
                     >
                         {isOpen ? (
@@ -88,7 +88,7 @@ function Navbar({ isOpen, setIsOpen }: NavbarProps) {
                         <button
                             type="button"
                             onClick={handleBack}
-                            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised text-slate-700 dark:text-slate-200 hover:text-ember hover:bg-slate-200 dark:hover:bg-white/10 transition-colors text-xs font-semibold shrink-0"
+                            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-100/80 dark:bg-surface-dark-raised text-slate-700 dark:text-slate-200 hover:text-ember hover:border-ember/40 transition-colors text-xs font-semibold shrink-0"
                             title="Go back"
                         >
                             <ArrowLeft size={14} />
@@ -97,28 +97,30 @@ function Navbar({ isOpen, setIsOpen }: NavbarProps) {
                     )}
 
                     <div className="min-w-0">
-                        <h2 className="font-display text-base sm:text-xl font-bold text-slate-900 dark:text-white leading-tight truncate">
+                        <h2 className="font-display tracking-tight text-base sm:text-xl font-bold text-slate-900 dark:text-white leading-tight truncate">
                             {title}
                         </h2>
-                        <p className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 truncate">
+                        <p className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             <span className="h-1.5 w-1.5 rounded-full bg-signal animate-pulse shrink-0" />
-                            <span>System Online • Gemini 2.5 Flash Ready</span>
+                            <span>Realtime Telemetry</span>
+                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                            <span className="text-ai font-medium">Gemini 2.5 Flash</span>
                         </p>
                     </div>
                 </div>
 
                 {/* Right Section */}
-                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                     {/* Command Palette Trigger */}
                     <button
                         type="button"
                         onClick={() => setPaletteOpen(true)}
-                        className="relative flex items-center gap-2 w-9 sm:w-48 lg:w-64 justify-center sm:justify-start sm:pl-3 sm:pr-12 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-slate-400 hover:border-ember/50 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                        className="relative flex items-center gap-2 w-9 sm:w-52 lg:w-64 justify-center sm:justify-start sm:pl-3 sm:pr-12 py-1.5 text-xs rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-100/70 dark:bg-surface-dark-raised/75 text-slate-500 dark:text-slate-400 hover:border-ember/50 hover:text-slate-800 dark:hover:text-slate-100 transition-all cursor-pointer shadow-2xs"
                         aria-label="Open quick search"
                     >
-                        <Search size={15} className="shrink-0" />
-                        <span className="hidden sm:inline truncate">Search tasks & projects...</span>
-                        <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 bg-slate-200/60 dark:bg-white/10 border border-slate-300 dark:border-white/10">
+                        <Search size={14} className="shrink-0 text-slate-400" />
+                        <span className="hidden sm:inline truncate">Quick jump or action...</span>
+                        <kbd className="hidden sm:inline-block absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md text-[10px] font-mono text-slate-500 dark:text-slate-300 bg-white/80 dark:bg-white/10 border border-slate-300/80 dark:border-white/10">
                             ⌘K
                         </kbd>
                     </button>
@@ -127,9 +129,9 @@ function Navbar({ isOpen, setIsOpen }: NavbarProps) {
                     <button
                         onClick={toggleTheme}
                         aria-label="Toggle color theme"
-                        className="p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 hover:text-ember dark:hover:text-ember transition-colors"
+                        className="p-2 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-100/70 dark:bg-surface-dark-raised/75 text-slate-600 dark:text-slate-300 hover:text-ember dark:hover:text-ember hover:border-ember/40 transition-colors"
                     >
-                        {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+                        {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
                     </button>
 
                     {/* Notifications Popover */}
@@ -138,9 +140,9 @@ function Navbar({ isOpen, setIsOpen }: NavbarProps) {
                     {/* Profile Pill */}
                     <NavLink
                         to="/settings"
-                        className="flex items-center gap-2 p-1 sm:pl-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-white/10"
+                        className="flex items-center gap-2 p-1 sm:pl-1.5 sm:pr-2.5 rounded-xl hover:bg-slate-100/90 dark:hover:bg-white/5 transition-colors border border-transparent hover:border-slate-200/80 dark:hover:border-white/10"
                     >
-                        <div className="h-8 w-8 rounded-full bg-ember text-ink flex items-center justify-center font-bold font-mono text-xs shadow-xs border border-white/20 shrink-0">
+                        <div className="h-8 w-8 rounded-xl bg-ember text-ink flex items-center justify-center font-bold font-mono text-xs shadow-[0_4px_12px_-4px_rgba(245,165,36,0.5)] shrink-0">
                             {getInitial(user)}
                         </div>
                         <span className="hidden lg:inline text-xs font-semibold text-slate-700 dark:text-slate-200">

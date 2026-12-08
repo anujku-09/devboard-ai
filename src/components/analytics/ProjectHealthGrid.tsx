@@ -23,23 +23,25 @@ function ProjectHealthGrid({ projects }: ProjectHealthGridProps) {
         <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.15 }}
-            className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-sm space-y-4 max-w-full overflow-hidden"
+            transition={{ duration: 0.25, delay: 0.08 }}
+            className="glass-card p-4 sm:p-6 space-y-4 max-w-full overflow-hidden"
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="rounded-2xl bg-blue-500/10 p-2 text-blue-500 shrink-0">
+                    <div className="rounded-2xl bg-blue-500/12 border border-blue-500/20 p-2 text-blue-500 shrink-0">
                         <FolderGit2 size={20} />
                     </div>
                     <div>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Multi-Project Delivery</p>
-                        <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">
+                            Multi-Project Delivery
+                        </p>
+                        <h2 className="font-display tracking-tight text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                             Project Delivery Matrix
                         </h2>
                     </div>
                 </div>
 
-                <span className="self-start sm:self-auto text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span className="self-start sm:self-auto text-xs font-mono tabular-nums font-semibold text-slate-500 dark:text-slate-400">
                     {projects.length} Active Projects
                 </span>
             </div>

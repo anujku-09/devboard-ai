@@ -214,17 +214,17 @@ function GithubActivityChart() {
         <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.1 }}
-            className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs space-y-4 sm:space-y-5 max-w-full overflow-hidden"
+            transition={{ duration: 0.25, delay: 0.05 }}
+            className="glass-card p-4 sm:p-6 space-y-4 sm:space-y-5 max-w-full overflow-hidden"
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                    <div className="rounded-2xl bg-ember/10 p-2 text-ember shrink-0">
+                    <div className="rounded-2xl bg-ember/12 border border-ember/20 p-2 text-ember shrink-0">
                         <GitBranch size={20} />
                     </div>
                     <div className="min-w-0">
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Version Control</p>
-                        <h2 className="text-sm sm:text-lg font-semibold text-slate-900 dark:text-white truncate">
+                        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">Version Control</p>
+                        <h2 className="font-display tracking-tight text-sm sm:text-lg font-bold text-slate-900 dark:text-white truncate">
                             GitHub Activity & PR Velocity
                         </h2>
                     </div>

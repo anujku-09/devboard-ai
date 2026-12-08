@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
 import { Plus, RefreshCw, LayoutGrid, List, Filter, Calendar as CalendarIcon, Search, GitPullRequest, AlertCircle, UserCheck } from "lucide-react";
 import TaskList from "../components/tasks/TaskList";
 import KanbanBoard from "../components/tasks/KanbanBoard";
@@ -283,43 +284,37 @@ function Tasks() {
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
-          <div className="flex items-center p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised">
-            <button
-              type="button"
-              onClick={() => setViewMode("kanban")}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                viewMode === "kanban"
-                  ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                  : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
-            >
-              <LayoutGrid size={14} />
-              <span>Board</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                viewMode === "list"
-                  ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                  : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
-            >
-              <List size={14} />
-              <span>List</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("calendar")}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                viewMode === "calendar"
-                  ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                  : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
-            >
-              <CalendarIcon size={14} />
-              <span>Calendar</span>
-            </button>
+          <div className="flex items-center p-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-surface-dark-raised/80 backdrop-blur-sm">
+            {[
+              { id: "kanban" as const, label: "Board", Icon: LayoutGrid },
+              { id: "list" as const, label: "List", Icon: List },
+              { id: "calendar" as const, label: "Calendar", Icon: CalendarIcon },
+            ].map((tab) => {
+              const Icon = tab.Icon;
+              const isActive = viewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewMode(tab.id)}
+                  className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    isActive
+                      ? "text-slate-900 dark:text-white"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="tasks-view-tab"
+                      transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-surface-dark shadow-xs border border-slate-200/60 dark:border-white/10"
+                    />
+                  )}
+                  <Icon size={14} className={`relative z-10 ${isActive ? "text-ember" : ""}`} />
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-2">

@@ -44,15 +44,16 @@ function ForgotPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-paper dark:bg-ink relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/10" />
-      <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/10" />
+    <div className="min-h-screen flex items-center justify-center px-4 bg-paper dark:bg-ink relative overflow-hidden isolate">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-dev-grid" />
+      <div className="pointer-events-none absolute -top-32 -left-32 -z-10 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/12" />
+      <div className="pointer-events-none absolute -bottom-32 -right-32 -z-10 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/12" />
 
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: "easeOut" }}
-        className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-surface-dark/70 backdrop-blur-xl shadow-xl p-8"
+        transition={{ duration: 0.35, ease: "easeOut" }}
+        className="glass-card relative w-full max-w-md rounded-3xl shadow-2xl p-6 sm:p-8"
       >
         <h1 className="font-display text-3xl font-bold text-center text-slate-900 dark:text-white">
           Reset password

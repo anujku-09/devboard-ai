@@ -35,6 +35,12 @@ const priorityStyles: Record<Task["priority"], string> = {
   High: "bg-danger/10 text-danger border border-danger/20",
 };
 
+const priorityAccentBorders: Record<Task["priority"], string> = {
+  Low: "border-l-3 border-l-blue-500",
+  Medium: "border-l-3 border-l-ember",
+  High: "border-l-3 border-l-danger",
+};
+
 function CollapsibleTaskDescription({ description }: { description: string }) {
   const [expanded, setExpanded] = useState(false);
   const isLong = description.length > 50;
@@ -96,7 +102,7 @@ function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onE
       layout
       whileHover={{ y: -2 }}
       transition={{ duration: 0.2 }}
-      className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 w-full max-w-full overflow-hidden space-y-4"
+      className={`glass-card-hover p-4 sm:p-6 w-full max-w-full overflow-hidden space-y-4 ${priorityAccentBorders[task.priority]}`}
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 min-w-0">
         <div className="min-w-0 flex-1 space-y-1">
@@ -123,7 +129,7 @@ function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onE
                 Due: {task.dueDate}
               </p>
               {overdue && (
-                <span className="px-1.5 py-0.2 rounded-md bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold">
+                <span className="px-1.5 py-0.5 rounded-md bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold">
                   Overdue
                 </span>
               )}

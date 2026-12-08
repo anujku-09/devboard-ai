@@ -191,21 +191,21 @@ function NotificationPopover() {
             <AnimatePresence>
                 {open && (
                     <motion.div
-                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        initial={{ opacity: 0, y: 10, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                        transition={{ duration: 0.15, ease: "easeOut" }}
-                        className="absolute right-60px sm:right-0 mt-2 w-[calc(100vw-28px)] max-w-360px sm:w-96 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark shadow-2xl z-50 overflow-hidden flex flex-col max-h-[85vh]"
+                        exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                        transition={{ duration: 0.16, ease: "easeOut" }}
+                        className="glass-card absolute right-0 mt-2 w-[min(calc(100vw-1.5rem),24rem)] shadow-2xl z-50 overflow-hidden flex flex-col max-h-[82vh]"
                     >
                         {/* Popover Header */}
-                        <div className="p-3.5 border-b border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-surface-dark-raised/50 space-y-2.5">
+                        <div className="p-3.5 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-surface-dark-raised/60 space-y-2.5">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                                         Notifications
                                     </h3>
                                     {unreadCount > 0 && (
-                                        <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-ember/15 text-ember border border-ember/20">
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-ember/15 text-ember border border-ember/25">
                                             {unreadCount} new
                                         </span>
                                     )}

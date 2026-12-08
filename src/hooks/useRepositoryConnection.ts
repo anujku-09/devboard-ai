@@ -34,8 +34,30 @@ export function useRepositoryConnection(projectId: string | undefined) {
   }, [projectId]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!projectId) return;
+    let active = true;
+
+    void getRepositoryConnection(projectId)
+      .then((existing) => {
+        if (active) {
+          setConnection(existing);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          console.error("Failed to load repository connection:", err);
+          setError(err instanceof Error ? err.message : "Failed to load repository connection.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
 
   const connect = useCallback(
     async (repo: GithubRepo) => {
@@ -82,10 +104,11 @@ export function useRepositoryConnection(projectId: string | undefined) {
   }, [projectId]);
 
   return {
-    connection,
-    loading,
-    error,
+    connection: projectId ? connection : null,
+    loading: projectId ? loading : false,
+    error: projectId ? error : null,
     connect,
     disconnect,
+    refresh,
   };
 }

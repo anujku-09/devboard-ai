@@ -73,6 +73,12 @@ const priorityStyles: Record<Task["priority"], string> = {
     High: "bg-danger/10 text-danger border-danger/20",
 };
 
+const priorityAccentBorders: Record<Task["priority"], string> = {
+    Low: "border-l-3 border-l-blue-500",
+    Medium: "border-l-3 border-l-ember",
+    High: "border-l-3 border-l-danger",
+};
+
 const githubStateStyles: Record<string, string> = {
     open: "bg-signal/15 text-signal",
     merged: "bg-purple-500/15 text-purple-400",
@@ -166,7 +172,7 @@ function KanbanCard({
             draggable={!readOnly && !isUpdating}
             onDragStartCapture={(e) => onDragStart?.(task, e)}
             onDragEndCapture={onDragEnd}
-            className={`glass-card p-3.5 sm:p-4 space-y-2.5 w-full max-w-full overflow-hidden ${
+            className={`glass-card-hover p-3.5 sm:p-4 space-y-2.5 w-full max-w-full overflow-hidden ${priorityAccentBorders[task.priority]} ${
                 !readOnly ? "cursor-grab active:cursor-grabbing" : ""
             }`}
         >
@@ -179,7 +185,7 @@ function KanbanCard({
                 )}
                 <div className="flex items-center gap-1.5 ml-auto shrink-0">
                     {overdue && (
-                        <span className="px-1.5 py-0.2 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold">
                             Overdue
                         </span>
                     )}
@@ -510,7 +516,7 @@ function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, canDeleteTask, onEdit
                         >
                             {/* Column Header */}
                             <div
-                                className={`flex items-center justify-between rounded-xl border p-3 bg-white/60 dark:bg-surface-dark/60 backdrop-blur-md ${col.border}`}
+                                className={`glass-card flex items-center justify-between p-3 ${col.border}`}
                             >
                                 <div className="flex items-center gap-2 min-w-0">
                                     <span className={`p-1.5 rounded-lg ${col.accent}`}>

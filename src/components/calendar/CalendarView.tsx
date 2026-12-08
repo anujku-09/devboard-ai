@@ -128,7 +128,7 @@ function CalendarView({ tasks, projectsMap, onSelectDate, onEditTask }: Calendar
   return (
     <div className="space-y-3 sm:space-y-4 w-full max-w-full overflow-hidden">
       {/* Calendar Header Controls */}
-      <div className="flex items-center justify-between gap-2 bg-white dark:bg-surface-dark border border-slate-200 dark:border-white/10 rounded-2xl p-2.5 sm:p-4 shadow-xs">
+      <div className="glass-card flex items-center justify-between gap-2 p-2.5 sm:p-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <h2 className="font-display text-sm sm:text-xl font-bold text-slate-900 dark:text-white truncate">
             {MONTH_NAMES[month]} {year}

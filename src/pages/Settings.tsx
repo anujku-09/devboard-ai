@@ -131,55 +131,47 @@ function Settings() {
             className="space-y-4 sm:space-y-6 max-w-5xl mx-auto overflow-hidden"
         >
             {/* Mobile-Optimized 3-Column Navigation Tabs */}
-            <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-surface-dark-raised border border-slate-200 dark:border-white/10 w-full sm:w-auto text-center">
-                <button
-                    type="button"
-                    onClick={() => setActiveTab("profile")}
-                    className={`flex items-center justify-center gap-1.5 px-2 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                        activeTab === "profile"
-                            ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                            : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                >
-                    <User size={14} className="shrink-0" />
-                    <span className="truncate">
-                        <span className="sm:hidden">Profile</span>
-                        <span className="hidden sm:inline">Profile & Security</span>
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setActiveTab("integrations")}
-                    className={`flex items-center justify-center gap-1.5 px-2 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                        activeTab === "integrations"
-                            ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                            : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                >
-                    <GitBranch size={14} className="shrink-0" />
-                    <span className="truncate">Integrations</span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setActiveTab("appearance")}
-                    className={`flex items-center justify-center gap-1.5 px-2 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                        activeTab === "appearance"
-                            ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                            : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                >
-                    <Laptop size={14} className="shrink-0" />
-                    <span className="truncate">Preferences</span>
-                </button>
+            <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 rounded-2xl bg-slate-100/80 dark:bg-surface-dark-raised/80 border border-slate-200/80 dark:border-white/10 backdrop-blur-sm w-full sm:w-fit text-center">
+                {[
+                    { id: "profile" as const, short: "Profile", full: "Profile & Security", Icon: User },
+                    { id: "integrations" as const, short: "Integrations", full: "Integrations", Icon: GitBranch },
+                    { id: "appearance" as const, short: "Preferences", full: "Preferences", Icon: Laptop },
+                ].map((tab) => {
+                    const Icon = tab.Icon;
+                    const isActive = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`relative flex items-center justify-center gap-1.5 px-2 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                                isActive
+                                    ? "text-slate-900 dark:text-white"
+                                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                            }`}
+                        >
+                            {isActive && (
+                                <motion.span
+                                    layoutId="settings-active-tab"
+                                    transition={{ type: "spring", stiffness: 440, damping: 34 }}
+                                    className="absolute inset-0 rounded-xl bg-white dark:bg-surface-dark shadow-xs border border-slate-200/60 dark:border-white/10"
+                                />
+                            )}
+                            <Icon size={14} className={`relative z-10 shrink-0 ${isActive ? "text-ember" : ""}`} />
+                            <span className="relative z-10 truncate">
+                                <span className="sm:hidden">{tab.short}</span>
+                                <span className="hidden sm:inline">{tab.full}</span>
+                            </span>
+                        </button>
+                    );
+                })}
             </div>
 
             {/* TAB 1: Profile & Security */}
             {activeTab === "profile" && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                     {/* User Profile Info */}
-                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-4">
+                    <div className="glass-card p-4 sm:p-6 space-y-4">
                         <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-white/5">
                             <div className="h-12 w-12 rounded-2xl bg-ember text-ink flex items-center justify-center font-bold font-mono text-lg shadow-sm border-2 border-white dark:border-surface-dark">
                                 {getInitial(user)}
@@ -229,7 +221,7 @@ function Settings() {
                     </div>
 
                     {/* Change Password */}
-                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-4">
+                    <div className="glass-card p-4 sm:p-6 space-y-4">
                         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 dark:border-white/5">
                             <span className="p-2 rounded-xl bg-ember/10 text-ember shrink-0">
                                 <KeyRound size={18} />
@@ -278,7 +270,7 @@ function Settings() {
             {/* TAB 2: Integrations & GitHub */}
             {activeTab === "integrations" && (
                 <div className="space-y-4">
-                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-4">
+                    <div className="glass-card p-4 sm:p-6 space-y-4">
                         <div className="flex items-start justify-between gap-4">
                             <div className="flex items-center gap-3">
                                 <div className="p-3 rounded-2xl bg-signal/10 text-signal shrink-0">
@@ -373,7 +365,7 @@ function Settings() {
             {activeTab === "appearance" && (
                 <div className="space-y-4">
                     {/* Visual Theme Selection */}
-                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-4">
+                    <div className="glass-card p-4 sm:p-6 space-y-4">
                         <div>
                             <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                                 Workspace Appearance
@@ -433,7 +425,7 @@ function Settings() {
                     </div>
 
                     {/* Live Workspace Diagnostics & Controls */}
-                    <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 space-y-4">
+                    <div className="glass-card p-4 sm:p-6 space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                                 Workspace Diagnostics & Controls

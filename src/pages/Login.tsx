@@ -52,17 +52,22 @@ function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-paper dark:bg-ink relative overflow-hidden">
-      {/* Ambient background glow */}
-      <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/10" />
-      <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/10" />
+    <div className="min-h-screen flex items-center justify-center p-4 bg-paper dark:bg-ink relative overflow-hidden isolate">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-dev-grid" />
+      <div className="pointer-events-none absolute -top-32 -left-32 -z-10 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/12" />
+      <div className="pointer-events-none absolute top-1/3 right-0 -z-10 h-80 w-80 rounded-full bg-ai/15 blur-3xl dark:bg-ai/15" />
+      <div className="pointer-events-none absolute -bottom-32 -right-32 -z-10 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/12" />
 
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: "easeOut" }}
-        className="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/10 bg-white/85 dark:bg-surface-dark/85 backdrop-blur-xl shadow-2xl p-5 sm:p-8"
+        transition={{ duration: 0.35, ease: "easeOut" }}
+        className="glass-card relative w-full max-w-md rounded-3xl shadow-2xl p-5 sm:p-8"
       >
+        <div className="mx-auto w-fit mb-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-ai/25 bg-ai/10 text-ai text-[10px] font-semibold tracking-wide">
+          <Sparkles size={11} />
+          <span>Realtime Engineering • Gemini 2.5</span>
+        </div>
         {/* Brand Header */}
         <div className="text-center space-y-2 mb-6">
           <div className="mx-auto h-12 w-12 rounded-2xl bg-slate-100 dark:bg-white/10 p-2 flex items-center justify-center border border-slate-200/60 dark:border-white/10 shadow-xs">

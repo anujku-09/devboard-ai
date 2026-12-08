@@ -22,23 +22,25 @@ function TaskVelocityChart({ tasks }: TaskVelocityChartProps) {
         <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs space-y-4 sm:space-y-6 max-w-full overflow-hidden"
+            transition={{ duration: 0.25 }}
+            className="glass-card p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-full overflow-hidden"
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="rounded-2xl bg-signal/10 p-2 text-signal shrink-0">
+                    <div className="rounded-2xl bg-signal/12 border border-signal/20 p-2 text-signal shrink-0">
                         <TrendingUp size={20} />
                     </div>
                     <div>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Development Velocity</p>
-                        <h2 className="text-sm sm:text-lg font-semibold text-slate-900 dark:text-white">
+                        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">
+                            Development Velocity
+                        </p>
+                        <h2 className="font-display tracking-tight text-sm sm:text-lg font-bold text-slate-900 dark:text-white">
                             Task Execution & Priority Breakdown
                         </h2>
                     </div>
                 </div>
 
-                <div className="self-start sm:self-auto flex items-center gap-2 px-2.5 py-1 rounded-full border border-signal/20 bg-signal/10 text-signal text-[11px] sm:text-xs font-semibold">
+                <div className="self-start sm:self-auto flex items-center gap-2 px-2.5 py-1 rounded-full border border-signal/25 bg-signal/10 text-signal font-mono tabular-nums text-[11px] sm:text-xs font-semibold">
                     <span>{completionRate}% Completion Rate</span>
                 </div>
             </div>

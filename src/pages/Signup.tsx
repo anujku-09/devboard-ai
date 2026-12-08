@@ -55,9 +55,11 @@ function Signup() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-paper dark:bg-ink relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-32 -right-32 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/10" />
-      <div className="pointer-events-none absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/10" />
+    <div className="min-h-screen flex items-center justify-center p-4 bg-paper dark:bg-ink relative overflow-hidden isolate">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-dev-grid" />
+      <div className="pointer-events-none absolute -top-32 -right-32 -z-10 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/12" />
+      <div className="pointer-events-none absolute top-1/4 -left-24 -z-10 h-80 w-80 rounded-full bg-ai/15 blur-3xl dark:bg-ai/15" />
+      <div className="pointer-events-none absolute -bottom-32 -left-32 -z-10 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/12" />
 
       <AnimatePresence mode="wait">
         {confirmationSentTo ? (
@@ -67,7 +69,7 @@ function Signup() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
-            className="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/10 bg-white/85 dark:bg-surface-dark/85 backdrop-blur-xl shadow-2xl p-5 sm:p-8 text-center space-y-4"
+            className="glass-card relative w-full max-w-md rounded-3xl shadow-2xl p-5 sm:p-8 text-center space-y-4"
           >
             <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-2xl bg-signal/15 text-signal border border-signal/20 shadow-xs">
               <MailCheck size={28} />
@@ -99,7 +101,7 @@ function Signup() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
             transition={{ duration: 0.4, ease: "easeOut" }}
-            className="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/10 bg-white/85 dark:bg-surface-dark/85 backdrop-blur-xl shadow-2xl p-5 sm:p-8"
+            className="glass-card relative w-full max-w-md rounded-3xl shadow-2xl p-5 sm:p-8"
           >
             {/* Brand Header */}
             <div className="text-center space-y-2 mb-5">

@@ -91,7 +91,7 @@ function ProjectHealthModal({
                         exit={{ opacity: 0, y: 12, scale: 0.97 }}
                         transition={{ duration: 0.2, ease: "easeOut" }}
                         onClick={(event) => event.stopPropagation()}
-                        className="bg-white dark:bg-surface-dark border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl w-full max-w-xl p-4 sm:p-6 max-h-[90vh] flex flex-col"
+                        className="ai-surface-card w-full max-w-xl p-4 sm:p-6 max-h-[90vh] flex flex-col shadow-2xl"
                     >
                         <div className="flex justify-between items-center mb-2 min-w-0">
                             <div className="flex items-center gap-2 min-w-0">

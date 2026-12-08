@@ -264,7 +264,7 @@ function RepositoryDashboard() {
             ) : (
                 <>
                     {/* Repository Header & Top Contributors */}
-                    <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs space-y-4 min-w-0">
+                    <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
                             <div className="flex items-center gap-3 min-w-0">
                                 <span className="p-2 rounded-xl bg-signal/10 text-signal shrink-0">
@@ -308,21 +308,21 @@ function RepositoryDashboard() {
 
                         {/* Quick Summary Counters */}
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 pt-1">
-                            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2.5">
-                                <p className="text-[10px] uppercase font-semibold text-slate-400">Recent Commits</p>
-                                <p className="text-base sm:text-lg font-bold font-mono text-slate-900 dark:text-white">{commits.length}</p>
+                            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-surface-dark-raised/80 p-2.5">
+                                <p className="text-[10px] uppercase tracking-[0.08em] font-semibold text-slate-400">Recent Commits</p>
+                                <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white">{commits.length}</p>
                             </div>
-                            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2.5">
-                                <p className="text-[10px] uppercase font-semibold text-slate-400">Open PRs</p>
-                                <p className="text-base sm:text-lg font-bold font-mono text-signal">{openPrCount}</p>
+                            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-surface-dark-raised/80 p-2.5">
+                                <p className="text-[10px] uppercase tracking-[0.08em] font-semibold text-slate-400">Open PRs</p>
+                                <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-signal">{openPrCount}</p>
                             </div>
-                            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2.5">
-                                <p className="text-[10px] uppercase font-semibold text-slate-400">Merged PRs</p>
-                                <p className="text-base sm:text-lg font-bold font-mono text-purple-400">{mergedPrCount}</p>
+                            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-surface-dark-raised/80 p-2.5">
+                                <p className="text-[10px] uppercase tracking-[0.08em] font-semibold text-slate-400">Merged PRs</p>
+                                <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-ai">{mergedPrCount}</p>
                             </div>
-                            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2.5">
-                                <p className="text-[10px] uppercase font-semibold text-slate-400">Open Issues</p>
-                                <p className="text-base sm:text-lg font-bold font-mono text-ember">{openIssueCount}</p>
+                            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-surface-dark-raised/80 p-2.5">
+                                <p className="text-[10px] uppercase tracking-[0.08em] font-semibold text-slate-400">Open Issues</p>
+                                <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-ember">{openIssueCount}</p>
                             </div>
                         </div>
 
@@ -351,43 +351,37 @@ function RepositoryDashboard() {
 
                     {/* Tab Switcher & Search */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised w-full sm:w-auto">
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab("commits")}
-                                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                    activeTab === "commits"
-                                        ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                                }`}
-                            >
-                                <GitCommit size={13} />
-                                <span>Commits ({commits.length})</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab("pulls")}
-                                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                    activeTab === "pulls"
-                                        ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                                }`}
-                            >
-                                <GitPullRequest size={13} />
-                                <span>PRs ({pullRequests.length})</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab("issues")}
-                                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                    activeTab === "issues"
-                                        ? "bg-white dark:bg-surface-dark text-slate-900 dark:text-white shadow-xs"
-                                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                                }`}
-                            >
-                                <CircleDot size={13} />
-                                <span>Issues ({issues.length})</span>
-                            </button>
+                        <div className="flex items-center p-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-surface-dark-raised/80 backdrop-blur-sm w-full sm:w-auto">
+                            {[
+                                { id: "commits" as const, label: `Commits (${commits.length})`, Icon: GitCommit },
+                                { id: "pulls" as const, label: `PRs (${pullRequests.length})`, Icon: GitPullRequest },
+                                { id: "issues" as const, label: `Issues (${issues.length})`, Icon: CircleDot },
+                            ].map((tab) => {
+                                const Icon = tab.Icon;
+                                const isActive = activeTab === tab.id;
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`relative flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                            isActive
+                                                ? "text-slate-900 dark:text-white"
+                                                : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                                        }`}
+                                    >
+                                        {isActive && (
+                                            <motion.span
+                                                layoutId="repo-dashboard-tab"
+                                                transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                                                className="absolute inset-0 rounded-lg bg-white dark:bg-surface-dark shadow-xs border border-slate-200/60 dark:border-white/10"
+                                            />
+                                        )}
+                                        <Icon size={13} className={`relative z-10 ${isActive ? "text-ember" : ""}`} />
+                                        <span className="relative z-10">{tab.label}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
 
                         <div className="relative sm:w-64">
@@ -403,7 +397,7 @@ function RepositoryDashboard() {
                     </div>
 
                     {/* Tab Content */}
-                    <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xs min-w-0">
+                    <div className="glass-card p-4 sm:p-6 min-w-0">
                         {activeTab === "commits" && (
                             <>
                                 {commitsLoading ? (

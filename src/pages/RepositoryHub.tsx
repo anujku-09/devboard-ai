@@ -228,26 +228,26 @@ function RepositoryHub() {
 
             {/* Top Workspace Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 p-3.5 sm:p-5 shadow-xs flex items-center gap-3.5">
-                    <div className="p-3 rounded-xl bg-signal/10 text-signal shrink-0">
+                <div className="glass-card p-3.5 sm:p-5 flex items-center gap-3.5">
+                    <div className="p-3 rounded-xl bg-signal/12 border border-signal/20 text-signal shrink-0">
                         <GitBranch size={22} />
                     </div>
                     <div>
-                        <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                        <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.08em]">
                             Connected Repos
                         </p>
-                        <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-0.5">
+                        <p className="font-display font-mono tabular-nums text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-0.5">
                             {connectedProjectIds.size} <span className="text-xs font-normal text-slate-400">/ {projects.length} projects</span>
                         </p>
                     </div>
                 </div>
 
-                <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 p-3.5 sm:p-5 shadow-xs flex items-center gap-3.5">
-                    <div className="p-3 rounded-xl bg-ember/10 text-ember shrink-0">
+                <div className="glass-card p-3.5 sm:p-5 flex items-center gap-3.5">
+                    <div className="p-3 rounded-xl bg-ember/12 border border-ember/20 text-ember shrink-0">
                         <ShieldCheck size={22} />
                     </div>
                     <div>
-                        <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                        <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.08em]">
                             Integration Auth
                         </p>
                         <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5 truncate">
@@ -256,12 +256,12 @@ function RepositoryHub() {
                     </div>
                 </div>
 
-                <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 p-3.5 sm:p-5 shadow-xs flex items-center gap-3.5">
-                    <div className="p-3 rounded-xl bg-purple-500/10 text-purple-400 shrink-0">
+                <div className="ai-surface-card p-3.5 sm:p-5 flex items-center gap-3.5">
+                    <div className="p-3 rounded-xl bg-ai/15 border border-ai/25 text-ai shrink-0">
                         <GitCommit size={22} />
                     </div>
                     <div>
-                        <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                        <p className="text-[11px] font-semibold text-ai uppercase tracking-[0.08em]">
                             Code Intelligence
                         </p>
                         <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5">
@@ -393,7 +393,7 @@ function RepositoryHub() {
                             return (
                                 <div
                                     key={project.id}
-                                    className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 p-4 sm:p-5 shadow-xs space-y-3.5 hover:border-slate-300 dark:hover:border-white/20 transition-all flex flex-col justify-between"
+                                    className="glass-card-hover p-4 sm:p-5 space-y-3.5 flex flex-col justify-between"
                                 >
                                     <div className="space-y-2">
                                         <div className="flex items-start justify-between gap-2">

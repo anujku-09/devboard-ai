@@ -234,7 +234,7 @@ function CommandPaletteModal({ open, onClose }: CommandPaletteModalProps) {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.12 }}
-                    className="fixed inset-0 z-50 bg-ink/55 backdrop-blur-xs flex items-start justify-center pt-[12vh] px-3 sm:px-4"
+                    className="fixed inset-0 z-50 bg-ink/65 backdrop-blur-md flex items-start justify-center pt-[12vh] px-3 sm:px-4"
                     onClick={onClose}
                 >
                     <motion.div
@@ -244,7 +244,7 @@ function CommandPaletteModal({ open, onClose }: CommandPaletteModalProps) {
                         transition={{ duration: 0.15 }}
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={handleKeyDown}
-                        className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"
+                        className="glass-card w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"
                     >
                         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200 dark:border-white/10">
                             <Search size={17} className="text-ember shrink-0" />

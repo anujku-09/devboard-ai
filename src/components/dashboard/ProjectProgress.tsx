@@ -15,8 +15,8 @@ function ProjectProgress() {
     const topProjects = projects.slice(0, 5);
 
     return (
-        <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-4 sm:p-6 max-w-full overflow-hidden">
-            <h2 className="font-display text-base sm:text-xl font-semibold text-slate-900 dark:text-white mb-3 sm:mb-5">
+        <div className="glass-card p-4 sm:p-6 max-w-full overflow-hidden">
+            <h2 className="font-display tracking-tight text-base sm:text-xl font-bold text-slate-900 dark:text-white mb-3 sm:mb-5">
                 Project Progress
             </h2>
 

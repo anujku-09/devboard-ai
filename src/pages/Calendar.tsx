@@ -219,7 +219,7 @@ function Calendar() {
         />
 
         {/* Side Upcoming Deadlines Panel */}
-        <div className="bg-white dark:bg-surface-dark border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-xs">
+        <div className="glass-card p-3.5 sm:p-4 space-y-3">
           <div className="flex items-center gap-2 border-b border-slate-200 dark:border-white/10 pb-2">
             <Clock size={15} className="text-ember shrink-0" />
             <h3 className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm">

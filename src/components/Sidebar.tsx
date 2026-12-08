@@ -142,8 +142,8 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
 
             {/* Sidebar Fixed Drawer */}
             <aside
-                className={`fixed top-0 left-0 h-screen w-[280px] max-w-[85vw] md:w-64 shrink-0 
-                            bg-white dark:bg-surface-dark border-r border-slate-200 dark:border-white/10 
+                className={`fixed top-0 left-0 h-screen w-70 max-w-[85vw] md:w-64 shrink-0 
+                            bg-white/85 dark:bg-surface-dark/80 backdrop-blur-xl border-r border-slate-200/80 dark:border-white/8 
                             flex flex-col transform transition-transform duration-250 ease-out z-50 md:z-30 shadow-2xl md:shadow-none
                             ${isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
             >
@@ -200,16 +200,20 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                                     >
                                         {({ isActive }) => (
                                             <>
-                                                <div className="flex items-center gap-3">
+                                                <div className="flex items-center gap-3 relative z-10">
                                                     {isActive && (
-                                                        <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-ember shadow-[0_0_8px_var(--color-ember)]" />
+                                                        <motion.span
+                                                            layoutId="sidebar-active-indicator"
+                                                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                                            className="absolute -left-3 top-0.5 bottom-0.5 w-1 rounded-r-full bg-ember shadow-[0_0_10px_var(--color-ember)]"
+                                                        />
                                                     )}
                                                     <Icon size={17} className={isActive ? "text-ember" : "text-slate-400"} />
                                                     <span>{item.title}</span>
                                                 </div>
 
                                                 {item.badge && (
-                                                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-signal/15 text-signal border border-signal/20">
+                                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono tabular-nums bg-signal/15 text-signal border border-signal/20">
                                                         {item.badge}
                                                     </span>
                                                 )}
@@ -230,7 +234,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                                 </p>
 
                                 {targetProject && (
-                                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-ember/15 text-ember border border-ember/20 shrink-0 truncate max-w-[100px]">
+                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-ai/15 text-ai border border-ai/25 shrink-0 truncate max-w-25">
                                         {targetProject.name}
                                     </span>
                                 )}
@@ -265,7 +269,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                                     <Activity size={17} className="text-signal" />
                                     <span>Project Diagnostic</span>
                                 </div>
-                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-signal/15 text-signal border border-signal/20">
+                                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-signal/15 text-signal border border-signal/20">
                                     AI
                                 </span>
                             </button>
@@ -279,7 +283,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                                     <Wand2 size={17} className="text-ember" />
                                     <span>Feature Breakdown</span>
                                 </div>
-                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-ember/15 text-ember border border-ember/20">
+                                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-ember/15 text-ember border border-ember/20">
                                     AI
                                 </span>
                             </button>
@@ -290,10 +294,10 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                                 className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white transition-all duration-150 text-left"
                             >
                                 <div className="flex items-center gap-3">
-                                    <Bot size={17} className="text-purple-400" />
+                                    <Bot size={17} className="text-ai" />
                                     <span>Task Suggestion</span>
                                 </div>
-                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20">
+                                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-ai/15 text-ai border border-ai/25">
                                     Next
                                 </span>
                             </button>
@@ -307,7 +311,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                                     Active Projects
                                 </p>
-                                <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-white/10 px-1.5 py-0.2 rounded-full">
+                                <span className="text-[10px] font-bold font-mono tabular-nums text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-white/10 px-1.5 py-0.5 rounded-full">
                                     {projects.length}
                                 </span>
                             </div>
@@ -350,30 +354,30 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                     )}
 
                     {/* Workspace Quick Metrics Summary */}
-                    <div className="p-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-surface-dark-raised/50 space-y-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    <div className="p-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-100/60 dark:bg-surface-dark-raised/55 space-y-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
                             Workspace Metrics
                         </p>
                         <div className="grid grid-cols-2 gap-2 text-center">
-                            <div className="p-2 rounded-xl bg-white dark:bg-surface-dark border border-slate-200/60 dark:border-white/5 shadow-2xs">
-                                <p className="text-xs font-bold text-slate-900 dark:text-white">{projects.length}</p>
+                            <div className="p-2 rounded-xl bg-white/90 dark:bg-surface-dark/90 border border-slate-200/70 dark:border-white/8 shadow-2xs">
+                                <p className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white">{projects.length}</p>
                                 <p className="text-[9px] text-slate-400 font-medium">Projects</p>
                             </div>
-                            <div className="p-2 rounded-xl bg-white dark:bg-surface-dark border border-slate-200/60 dark:border-white/5 shadow-2xs">
-                                <p className="text-xs font-bold text-signal">{completedTasksCount}/{tasks.length}</p>
+                            <div className="p-2 rounded-xl bg-white/90 dark:bg-surface-dark/90 border border-slate-200/70 dark:border-white/8 shadow-2xs">
+                                <p className="text-xs font-bold font-mono tabular-nums text-signal">{completedTasksCount}/{tasks.length}</p>
                                 <p className="text-[9px] text-slate-400 font-medium">Completed</p>
                             </div>
                         </div>
                     </div>
 
                     {/* AI Engine Status Banner Card */}
-                    <div className="p-3 rounded-2xl border border-ember/20 bg-gradient-to-br from-ember/10 via-amber-500/5 to-transparent space-y-1.5">
+                    <div className="ai-surface-card p-3 space-y-1.5">
                         <div className="flex items-center justify-between">
                             <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
-                                <Bot size={14} className="text-ember" />
+                                <Bot size={14} className="text-ai" />
                                 <span>AI Engine</span>
                             </span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-signal/15 text-signal border border-signal/20">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-signal/15 text-signal border border-signal/25">
                                 <span className="h-1.5 w-1.5 rounded-full bg-signal animate-pulse" />
                                 Online
                             </span>

@@ -114,9 +114,11 @@ function AiTaskSuggestionModal({
     useEffect(() => {
         if (!open || !project?.id) return;
         let active = true;
-        void loadSuggestion(false).then(() => {
-            if (active) setDeselectedIds(new Set());
-        });
+        void Promise.resolve()
+            .then(() => loadSuggestion(false))
+            .then(() => {
+                if (active) setDeselectedIds(new Set());
+            });
         return () => {
             active = false;
         };

@@ -34,15 +34,15 @@ function ActivityFeed() {
     const hiddenCount = filteredEntries.length - 5;
 
     return (
-        <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs p-3.5 sm:p-6 max-w-full overflow-hidden space-y-2.5 sm:space-y-4">
+        <div className="glass-card p-3.5 sm:p-6 max-w-full overflow-hidden space-y-2.5 sm:space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
                 <div className="flex items-center gap-2.5 sm:gap-3">
-                    <div className="p-1.5 sm:p-2 rounded-xl sm:rounded-2xl bg-signal/10 text-signal shrink-0">
+                    <div className="p-1.5 sm:p-2 rounded-xl sm:rounded-2xl bg-signal/12 border border-signal/20 text-signal shrink-0">
                         <Activity size={18} className="sm:w-5 sm:h-5" />
                     </div>
                     <div>
-                        <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400">Audit Log</p>
-                        <h2 className="font-display text-sm sm:text-xl font-semibold text-slate-900 dark:text-white">
+                        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">Audit Log</p>
+                        <h2 className="font-display tracking-tight text-sm sm:text-xl font-bold text-slate-900 dark:text-white">
                             Activity Feed
                         </h2>
                     </div>

@@ -34,8 +34,27 @@ export function useTaskGithubLink(taskId: string) {
     }, [taskId]);
 
     useEffect(() => {
-        void refresh();
-    }, [refresh]);
+        let active = true;
+        void getTaskGithubLink(taskId)
+            .then((existing) => {
+                if (active) {
+                    setLink(existing);
+                    setError(null);
+                }
+            })
+            .catch((err) => {
+                if (active) {
+                    setError(err instanceof Error ? err.message : "Failed to load GitHub link.");
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [taskId]);
 
     const linkToGithub = useCallback(
         async (linkType: TaskGithubLinkType, item: LinkableItem) => {
@@ -56,5 +75,5 @@ export function useTaskGithubLink(taskId: string) {
         }
     }, [taskId]);
 
-    return { link, loading, error, linkToGithub, unlinkFromGithub };
+    return { link, loading, error, linkToGithub, unlinkFromGithub, refresh };
 }

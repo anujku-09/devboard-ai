@@ -31,17 +31,19 @@ function AiProductivityCard({ tasks, projects }: AiProductivityCardProps) {
         <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-sm max-w-full overflow-hidden"
+            transition={{ duration: 0.25 }}
+            className="ai-surface-card p-4 sm:p-6 max-w-full overflow-hidden"
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">
-                    <div className="rounded-2xl bg-amber-500/10 p-2 text-amber-500 shrink-0">
+                    <div className="rounded-2xl bg-ai/15 border border-ai/25 p-2.5 text-ai shrink-0 shadow-2xs">
                         <Zap size={20} />
                     </div>
                     <div>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Developer Coaching</p>
-                        <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.08em] text-ai">
+                            Gemini 2.5 Coaching
+                        </p>
+                        <h2 className="font-display tracking-tight text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                             AI Productivity Insights
                         </h2>
                     </div>
@@ -51,7 +53,7 @@ function AiProductivityCard({ tasks, projects }: AiProductivityCardProps) {
                     type="button"
                     onClick={() => handleGenerate(true)}
                     disabled={loading}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-ember transition-colors disabled:opacity-50 w-full sm:w-auto shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-ai/30 bg-white/75 dark:bg-surface-dark-raised/80 text-xs font-semibold text-slate-700 dark:text-slate-100 hover:border-ai/60 hover:text-ai transition-colors disabled:opacity-50 w-full sm:w-auto shrink-0"
                     title="Bypass 24h cache and fetch fresh AI productivity insights"
                 >
                     <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
