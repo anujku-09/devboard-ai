@@ -46,7 +46,6 @@ export async function getRepositoryConnection(
         .from("repository_connections")
         .select("*")
         .eq("project_id", projectId)
-        .eq("user_id", user.id)
         .maybeSingle();
 
     if (error) throw error;
@@ -65,8 +64,7 @@ export async function getAllRepositoryConnections(): Promise<RepositoryConnectio
 
     const { data, error } = await supabase
         .from("repository_connections")
-        .select("*")
-        .eq("user_id", user.id);
+        .select("*");
 
     if (error) {
         console.error("Failed to fetch repository connections:", error);

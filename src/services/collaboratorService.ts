@@ -9,6 +9,40 @@ interface CollaboratorRow {
     created_at: string;
 }
 
+const COLLAB_CACHE_TTL_MS = 30_000;
+const COLLAB_EVENT = "devboard:collaborators_change";
+
+const collaboratorCache = new Map<string, { timestamp: number; data: ProjectCollaborator[] }>();
+const inFlightCollabRequests = new Map<string, Promise<ProjectCollaborator[]>>();
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+    if (!error) return false;
+    const msg = error.message?.toLowerCase() ?? "";
+    return error.code === "42P01" || error.code === "PGRST205" || msg.includes("does not exist");
+}
+
+function notifyCollaboratorChange(projectId: string) {
+    collaboratorCache.delete(projectId);
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(COLLAB_EVENT, { detail: { projectId } }));
+    }
+}
+
+export function onCollaboratorsChange(
+    projectId: string,
+    listener: () => void
+): () => void {
+    if (typeof window === "undefined") return () => {};
+    const handler = (event: Event) => {
+        const custom = event as CustomEvent<{ projectId?: string }>;
+        if (!custom.detail?.projectId || custom.detail.projectId === projectId) {
+            listener();
+        }
+    };
+    window.addEventListener(COLLAB_EVENT, handler);
+    return () => window.removeEventListener(COLLAB_EVENT, handler);
+}
+
 function mapCollaborator(row: CollaboratorRow): ProjectCollaborator {
     return {
         id: row.id,
@@ -39,44 +73,63 @@ function getLocalCollaborators(projectId: string): ProjectCollaborator[] {
     }
 }
 
-function saveLocalCollaborator(projectId: string, collaborator: ProjectCollaborator): void {
-    try {
-        const list = getLocalCollaborators(projectId);
-        const filtered = list.filter((c) => c.email.toLowerCase() !== collaborator.email.toLowerCase());
-        const updated = [...filtered, collaborator];
-        localStorage.setItem(`collaborators_${projectId}`, JSON.stringify(updated));
-    } catch (e) {
-        console.error("Failed to save local collaborator:", e);
-    }
-}
+export async function getUserCollaboratorRoles(userEmail: string): Promise<Record<string, CollaboratorRole>> {
+    const cleanEmail = userEmail.trim().toLowerCase();
+    if (!cleanEmail) return {};
 
-function removeLocalCollaborator(projectId: string, id: string): void {
+    const rolesMap: Record<string, CollaboratorRole> = {};
     try {
-        const list = getLocalCollaborators(projectId);
-        const updated = list.filter((c) => c.id !== id);
-        localStorage.setItem(`collaborators_${projectId}`, JSON.stringify(updated));
-    } catch (e) {
-        console.error("Failed to remove local collaborator:", e);
+        const { data, error } = await supabase
+            .from("project_collaborators")
+            .select("project_id, role")
+            .ilike("email", cleanEmail);
+
+        if (!error && data) {
+            for (const row of data as Array<{ project_id: string; role: CollaboratorRole }>) {
+                rolesMap[row.project_id] = row.role;
+            }
+        }
+    } catch {
+        // Ignore transient network failures
     }
+
+    return rolesMap;
 }
 
 export async function getProjectCollaborators(projectId: string): Promise<ProjectCollaborator[]> {
-    try {
+    const cached = collaboratorCache.get(projectId);
+    if (cached && Date.now() - cached.timestamp <= COLLAB_CACHE_TTL_MS) {
+        return cached.data;
+    }
+
+    const existingPromise = inFlightCollabRequests.get(projectId);
+    if (existingPromise) {
+        return existingPromise;
+    }
+
+    const promise = (async () => {
         const { data, error } = await supabase
             .from("project_collaborators")
             .select("*")
             .eq("project_id", projectId)
             .order("created_at", { ascending: true });
 
-        if (error || !data) {
-            return getLocalCollaborators(projectId);
+        if (error) {
+            if (isMissingTableError(error)) {
+                return getLocalCollaborators(projectId);
+            }
+            throw new Error(error.message || "Failed to load project collaborators.");
         }
 
-        const mapped = (data as CollaboratorRow[]).map(mapCollaborator);
-        return deduplicateCollaborators(mapped);
-    } catch {
-        return getLocalCollaborators(projectId);
-    }
+        const mapped = deduplicateCollaborators(((data ?? []) as CollaboratorRow[]).map(mapCollaborator));
+        collaboratorCache.set(projectId, { timestamp: Date.now(), data: mapped });
+        return mapped;
+    })().finally(() => {
+        inFlightCollabRequests.delete(projectId);
+    });
+
+    inFlightCollabRequests.set(projectId, promise);
+    return promise;
 }
 
 export async function addProjectCollaborator(
@@ -86,54 +139,48 @@ export async function addProjectCollaborator(
 ): Promise<ProjectCollaborator> {
     const cleanEmail = email.trim().toLowerCase();
 
-    // Check existing collaborators first
     const existing = await getProjectCollaborators(projectId);
     if (existing.some((c) => c.email.toLowerCase() === cleanEmail)) {
         throw new Error("This email address has already been added to the team.");
     }
 
-    const newCollaborator: ProjectCollaborator = {
-        id: `collab-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        projectId,
-        email: cleanEmail,
-        role,
-        createdAt: new Date().toISOString(),
-    };
+    const { data, error } = await supabase
+        .from("project_collaborators")
+        .insert({
+            project_id: projectId,
+            email: cleanEmail,
+            role,
+        })
+        .select()
+        .single();
 
-    try {
-        const { data, error } = await supabase
-            .from("project_collaborators")
-            .insert({
-                project_id: projectId,
-                email: cleanEmail,
-                role,
-            })
-            .select()
-            .single();
-
-        if (error || !data) {
-            saveLocalCollaborator(projectId, newCollaborator);
-            return newCollaborator;
+    if (error) {
+        if (error.code === "23505") {
+            throw new Error("This email address has already been added to the team.");
         }
-
-        return mapCollaborator(data as CollaboratorRow);
-    } catch {
-        saveLocalCollaborator(projectId, newCollaborator);
-        return newCollaborator;
+        if (error.code === "42501" || error.message.toLowerCase().includes("row-level security")) {
+            throw new Error("Only project Owners and Admins can invite collaborators.");
+        }
+        throw new Error(error.message || "Failed to add collaborator.");
     }
+
+    const created = mapCollaborator(data as CollaboratorRow);
+    notifyCollaboratorChange(projectId);
+    return created;
 }
 
 export async function removeProjectCollaborator(projectId: string, id: string): Promise<void> {
-    try {
-        const { error } = await supabase
-            .from("project_collaborators")
-            .delete()
-            .eq("id", id);
+    const { error } = await supabase
+        .from("project_collaborators")
+        .delete()
+        .eq("id", id);
 
-        if (error) {
-            removeLocalCollaborator(projectId, id);
+    if (error) {
+        if (error.code === "42501" || error.message.toLowerCase().includes("row-level security")) {
+            throw new Error("Only project Owners and Admins can remove collaborators.");
         }
-    } catch {
-        removeLocalCollaborator(projectId, id);
+        throw new Error(error.message || "Failed to remove collaborator.");
     }
+
+    notifyCollaboratorChange(projectId);
 }

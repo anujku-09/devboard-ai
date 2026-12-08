@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, Sparkles, ArrowRight, RefreshCw, GitBranch, Plus, Loader2, CheckSquare, Square, ShieldCheck } from "lucide-react";
 
 import { useAuth } from "../../hooks/useAuth";
+import { useTasks } from "../../hooks/useTasks";
 import { useTaskSuggestion } from "../../hooks/useTaskSuggestion";
-import { createTask as createTaskService, updateTask as updateTaskService } from "../../services/taskService";
 import { getRepositoryConnection } from "../../services/repositoryService";
 import { listCommits } from "../../services/githubApiService";
 import { addWorkspaceNotification } from "../../services/notificationService";
@@ -24,6 +24,7 @@ interface AiTaskSuggestionModalProps {
     project: Project;
     tasks: Task[];
     repoConnection?: RepositoryConnection | null;
+    canMutateTasks?: boolean;
     onClose: () => void;
     onTaskUpdated: (updatedTask: Task) => void;
     onTaskCreated?: (newTask: Task) => void;
@@ -35,45 +36,43 @@ function AiTaskSuggestionModal({
     project,
     tasks,
     repoConnection,
+    canMutateTasks = true,
     onClose,
     onTaskUpdated,
     onTaskCreated,
     onTasksCreated,
 }: AiTaskSuggestionModalProps) {
     const { user } = useAuth();
+    const { createTask: createTaskInStore, updateTask: updateTaskInStore } = useTasks();
     const { batch, tasks: suggestedTasks, loading, error, getSuggestion } = useTaskSuggestion();
 
-    const [activeRepo, setActiveRepo] = useState<RepositoryConnection | null>(repoConnection ?? null);
+    const [fetchedRepo, setFetchedRepo] = useState<RepositoryConnection | null>(null);
+    const activeRepo = repoConnection !== undefined ? repoConnection : fetchedRepo;
     const [fetchingCommits, setFetchingCommits] = useState(false);
-    const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
+    const [deselectedIds, setDeselectedIds] = useState<Set<string>>(new Set());
     const [isExecutingAction, setIsExecutingAction] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
     // Resolve repository connection if not provided as prop
     useEffect(() => {
-        if (!open) return;
+        if (!open || repoConnection !== undefined || !project?.id) return;
 
-        if (repoConnection !== undefined) {
-            setActiveRepo(repoConnection);
-            return;
-        }
-
-        if (project?.id) {
-            void getRepositoryConnection(project.id)
-                .then((conn) => setActiveRepo(conn))
-                .catch(() => setActiveRepo(null));
-        }
+        let active = true;
+        void getRepositoryConnection(project.id)
+            .then((conn) => {
+                if (active) setFetchedRepo(conn);
+            })
+            .catch(() => {
+                if (active) setFetchedRepo(null);
+            });
+        return () => {
+            active = false;
+        };
     }, [open, project?.id, repoConnection]);
 
-    // Select all suggested tasks by default whenever a new batch is received
-    useEffect(() => {
-        if (!open) return;
-        if (suggestedTasks.length > 0) {
-            setSelectedTaskIds(new Set(suggestedTasks.map((t) => t.id)));
-        } else {
-            setSelectedTaskIds(new Set());
-        }
-    }, [open, batch]);
+    const selectedTaskIds = useMemo(() => {
+        return new Set(suggestedTasks.map((t) => t.id).filter((id) => !deselectedIds.has(id)));
+    }, [suggestedTasks, deselectedIds]);
 
     // Fetch suggestion: uses 24-hr localStorage cache first (0 tokens) unless forceRefresh = true
     const loadSuggestion = useCallback(
@@ -114,11 +113,18 @@ function AiTaskSuggestionModal({
 
     useEffect(() => {
         if (!open || !project?.id) return;
-        void loadSuggestion(false);
+        let active = true;
+        void loadSuggestion(false).then(() => {
+            if (active) setDeselectedIds(new Set());
+        });
+        return () => {
+            active = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, project?.id]);
 
     function toggleTask(id: string) {
-        setSelectedTaskIds((prev) => {
+        setDeselectedIds((prev) => {
             const next = new Set(prev);
             if (next.has(id)) {
                 next.delete(id);
@@ -131,9 +137,9 @@ function AiTaskSuggestionModal({
 
     function handleSelectAll() {
         if (selectedTaskIds.size === suggestedTasks.length) {
-            setSelectedTaskIds(new Set());
+            setDeselectedIds(new Set(suggestedTasks.map((t) => t.id)));
         } else {
-            setSelectedTaskIds(new Set(suggestedTasks.map((t) => t.id)));
+            setDeselectedIds(new Set());
         }
     }
 
@@ -158,7 +164,7 @@ function AiTaskSuggestionModal({
 
             for (const item of selectedTasks) {
                 if (item.isNewInferredTask) {
-                    const created = await createTaskService({
+                    const created = await createTaskInStore({
                         projectId: project.id,
                         userId: user.id,
                         title: item.title,
@@ -172,7 +178,7 @@ function AiTaskSuggestionModal({
                 } else {
                     const targetTask = tasks.find((t) => t.id === item.id);
                     if (targetTask) {
-                        const updated = await updateTaskService({
+                        const updated = await updateTaskInStore({
                             ...targetTask,
                             status: "In Progress",
                         });
@@ -411,7 +417,8 @@ function AiTaskSuggestionModal({
                                     <button
                                         type="button"
                                         onClick={() => void handlePrimaryAction()}
-                                        disabled={isExecutingAction || selectedTaskIds.size === 0}
+                                        disabled={!canMutateTasks || isExecutingAction || selectedTaskIds.size === 0}
+                                        title={!canMutateTasks ? "Viewer role is read-only" : undefined}
                                         className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-ember text-ink font-semibold hover:bg-ember-dark transition-colors text-xs shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         {isExecutingAction ? (

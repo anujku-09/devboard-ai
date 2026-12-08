@@ -23,21 +23,29 @@ function NotificationPopover() {
     const { user } = useAuth();
     const [open, setOpen] = useState(false);
     const [filterCategory, setFilterCategory] = useState<FilterCategory>("all");
-    const [notifications, setNotifications] = useState<WorkspaceNotification[]>(() =>
-        getStoredNotifications(user?.id)
-    );
+    const [overrideNotifications, setOverrideNotifications] = useState<{
+        userId: string | undefined;
+        items: WorkspaceNotification[];
+    } | null>(null);
+
+    const notifications =
+        overrideNotifications && overrideNotifications.userId === user?.id
+            ? overrideNotifications.items
+            : getStoredNotifications(user?.id);
+
+    const setNotifications = (items: WorkspaceNotification[]) => {
+        setOverrideNotifications({ userId: user?.id, items });
+    };
 
     const popoverRef = useRef<HTMLDivElement>(null);
-
-    // Switch notifications when user logs in, out, or changes accounts
-    useEffect(() => {
-        setNotifications(getStoredNotifications(user?.id));
-    }, [user?.id]);
 
     // Listen for new notifications added by background actions
     useEffect(() => {
         function handleNotificationChange() {
-            setNotifications(getStoredNotifications(user?.id));
+            setOverrideNotifications({
+                userId: user?.id,
+                items: getStoredNotifications(user?.id),
+            });
         }
 
         window.addEventListener("devboard:notification_change", handleNotificationChange);

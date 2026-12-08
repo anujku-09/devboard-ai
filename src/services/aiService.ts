@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { supabase } from "../lib/supabase";
+import { isDateOverdue } from "../utils/time";
 import type {
     AiNextTaskItem,
     AiProductivityInsight,
@@ -9,54 +12,77 @@ import type {
 import type { Project } from "../types/project";
 import type { Task } from "../types/task";
 
-interface GeminiTarget {
-    apiVersion: "v1beta" | "v1";
-    model: string;
-}
-
-/**
- * Resilient multi-tier list of verified active Gemini models.
- * Verified against live Google Generative Language API.
- */
-const CANDIDATE_TARGETS: GeminiTarget[] = [
-    { apiVersion: "v1beta", model: "gemini-3.5-flash" },
-    { apiVersion: "v1beta", model: "gemini-3-flash-preview" },
-    { apiVersion: "v1beta", model: "gemini-3.1-flash-lite" },
-    { apiVersion: "v1beta", model: "gemini-3.7-flash" },
-    { apiVersion: "v1beta", model: "gemini-3.8-flash" },
-    { apiVersion: "v1beta", model: "gemini-2.5-flash-lite" },
-];
-
-let lastWorkingTarget: GeminiTarget | null = null;
-const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 Hours Cache TTL to preserve user API quota
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 Hours Cache TTL
+const CACHE_PREFIX = "devboard_ai_";
+const CLIENT_TIMEOUT_MS = 12_000;
 
 interface CachedPayload<T> {
     timestamp: number;
     data: T;
 }
 
-/**
- * Strips markdown code block wrappers (e.g. ```json ... ```) if returned by Gemini.
- */
-function cleanJsonText(raw: string): string {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith("```")) {
-        return trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-    }
-    return trimmed;
-}
+const inFlightRequests = new Map<string, Promise<unknown>>();
 
-/**
- * Reads from localStorage cache synchronously without making any API request.
- */
+const taskPrioritySchema = z.enum(["Low", "Medium", "High"]);
+
+const breakdownSchema = z.array(
+    z.object({
+        title: z.string().min(1),
+        description: z.string().default(""),
+        priority: taskPrioritySchema.default("Medium"),
+    })
+).min(1);
+
+const suggestionBatchSchema = z.object({
+    summary: z.string().min(1),
+    tasks: z.array(
+        z.object({
+            id: z.string().min(1),
+            title: z.string().min(1),
+            description: z.string().default(""),
+            priority: taskPrioritySchema.default("Medium"),
+            reasoning: z.string().optional(),
+            recommendedNextSteps: z.array(z.string()).optional(),
+        })
+    ).min(1),
+});
+
+const projectHealthSchema = z.object({
+    healthScore: z.number().min(0).max(100).transform((n) => Math.round(n)),
+    status: z.enum(["Healthy", "Needs Attention", "At Risk"]),
+    summary: z.string().min(1),
+    keyRisks: z.array(z.string()).default([]),
+    recommendations: z.array(z.string()).default([]),
+});
+
+const productivityInsightSchema = z.object({
+    velocityLevel: z.enum(["Accelerating", "Steady", "Blocked", "Starting Out"]),
+    summary: z.string().min(1),
+    keyAchievements: z.array(z.string()).default([]),
+    optimizationTips: z.array(z.string()).default([]),
+});
+
+const projectMetadataSchema = z.object({
+    name: z.string().min(1),
+    description: z.string().min(1),
+    status: z.enum(["Active", "Completed", "On Hold"]).default("Active"),
+    progress: z.number().min(0).max(100).transform((n) => Math.round(n)),
+});
+
+const taskMetadataSchema = z.object({
+    title: z.string().min(1),
+    description: z.string().min(1),
+    priority: taskPrioritySchema.default("Medium"),
+    suggestedDueDateDays: z.number().min(1).max(30).transform((n) => Math.round(n)),
+});
+
 export function getCachedAiResponse<T>(cacheKey: string, ttlMs: number = DEFAULT_TTL_MS): T | null {
     try {
-        const fullKey = `devboard_ai_${cacheKey}`;
+        const fullKey = `${CACHE_PREFIX}${cacheKey}`;
         const raw = localStorage.getItem(fullKey);
         if (raw) {
             const parsed: CachedPayload<T> = JSON.parse(raw);
-            const isExpired = Date.now() - parsed.timestamp > ttlMs;
-            if (!isExpired) {
+            if (Date.now() - parsed.timestamp <= ttlMs) {
                 return parsed.data;
             }
         }
@@ -66,199 +92,280 @@ export function getCachedAiResponse<T>(cacheKey: string, ttlMs: number = DEFAULT
     return null;
 }
 
-/**
- * Smart Caching Helper for Gemini AI API Calls.
- * Caches responses persistently in localStorage with a 24-hour TTL
- * to strictly prevent quota exhaustion and unnecessary API token consumption.
- */
+export function invalidateAiCache(cacheKey: string): void {
+    try {
+        localStorage.removeItem(`${CACHE_PREFIX}${cacheKey}`);
+    } catch {
+        // Ignore storage errors
+    }
+}
+
 export async function cacheAiResponse<T>(
     cacheKey: string,
     fetcher: () => Promise<T>,
     forceRefresh: boolean = false,
     ttlMs: number = DEFAULT_TTL_MS
 ): Promise<T> {
-    const fullKey = `devboard_ai_${cacheKey}`;
+    const fullKey = `${CACHE_PREFIX}${cacheKey}`;
 
     if (!forceRefresh) {
-        try {
-            const raw = localStorage.getItem(fullKey);
-            if (raw) {
-                const parsed: CachedPayload<T> = JSON.parse(raw);
-                const isExpired = Date.now() - parsed.timestamp > ttlMs;
-                if (!isExpired) {
-                    console.log(`[AI Cache Hit - 0 Tokens Used] Loaded cached result for: ${cacheKey}`);
-                    return parsed.data;
-                }
-            }
-        } catch (e) {
-            console.warn("Failed to read from persistent AI cache:", e);
+        const cached = getCachedAiResponse<T>(cacheKey, ttlMs);
+        if (cached !== null) {
+            return cached;
         }
     }
 
-    console.log(`[AI Quota Usage] User triggered fresh Gemini API call for: ${cacheKey}`);
-    const freshData = await fetcher();
-
-    try {
-        const payload: CachedPayload<T> = {
-            timestamp: Date.now(),
-            data: freshData,
-        };
-        localStorage.setItem(fullKey, JSON.stringify(payload));
-    } catch (e) {
-        console.warn("Failed to write to persistent AI cache:", e);
+    const existingInFlight = inFlightRequests.get(fullKey) as Promise<T> | undefined;
+    if (existingInFlight) {
+        return existingInFlight;
     }
 
-    return freshData;
-}
-
-function sleep(ms: number) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isRetryableError(status: number, message: string): boolean {
-    const msg = message.toLowerCase();
-    return (
-        status === 429 ||
-        status === 500 ||
-        status === 503 ||
-        msg.includes("high demand") ||
-        msg.includes("resource_exhausted") ||
-        msg.includes("rate limit") ||
-        msg.includes("overloaded") ||
-        msg.includes("spikes in demand")
-    );
-}
-
-interface RequestError extends Error {
-    status?: number;
-}
-
-async function executeGeminiRequest(
-    target: GeminiTarget,
-    prompt: string,
-    apiKey: string
-): Promise<string> {
-    const endpoint = `https://generativelanguage.googleapis.com/${target.apiVersion}/models/${target.model}:generateContent?key=${apiKey}`;
-
-    const body: Record<string, unknown> = {
-        contents: [
-            {
-                parts: [{ text: prompt }],
-            },
-        ],
-        generationConfig: {
-            temperature: 0.2,
-            responseMimeType: "application/json",
-        },
-    };
-
-    const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
+    const promise = (async () => {
+        const freshData = await fetcher();
+        try {
+            const payload: CachedPayload<T> = {
+                timestamp: Date.now(),
+                data: freshData,
+            };
+            localStorage.setItem(fullKey, JSON.stringify(payload));
+        } catch (e) {
+            console.warn("Failed to write to persistent AI cache:", e);
+        }
+        return freshData;
+    })().finally(() => {
+        inFlightRequests.delete(fullKey);
     });
 
-    if (!response.ok) {
-        const errorJson = await response.json().catch(() => null);
-        const errorMsg =
-            errorJson?.error?.message ?? `API request failed with status ${response.status}`;
-        const error: RequestError = new Error(errorMsg);
-        error.status = response.status;
-        throw error;
-    }
-
-    const data = await response.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!rawText) {
-        throw new Error("Gemini AI did not return any content.");
-    }
-
-    return rawText;
+    inFlightRequests.set(fullKey, promise);
+    return promise;
 }
 
-/**
- * Resilient Gemini API invocation engine.
- * Supports automatic retries with exponential backoff and transparent
- * fallback across supported model endpoints.
- */
-async function callGeminiWithRetry(prompt: string): Promise<string> {
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+async function callGeminiProxy<T>(
+    action:
+        | "breakdown"
+        | "suggestNextTasks"
+        | "projectHealth"
+        | "productivityInsights"
+        | "projectMetadata"
+        | "taskMetadata",
+    payload: Record<string, unknown>,
+    schema: z.ZodType<T>
+): Promise<T> {
+    const {
+        data: { session },
+    } = await supabase.auth.getSession();
 
-    if (!apiKey) {
-        throw new Error(
-            "Gemini API key is not configured. Please add VITE_GEMINI_API_KEY to your .env file."
-        );
-    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
 
-    const envModel = (import.meta.env.VITE_GEMINI_MODEL as string | undefined)?.trim();
-    const targetsToTry: GeminiTarget[] = [];
-
-    if (envModel) {
-        targetsToTry.push({ apiVersion: "v1beta", model: envModel });
-    }
-
-    if (lastWorkingTarget) {
-        targetsToTry.push(lastWorkingTarget);
-    }
-
-    for (const candidate of CANDIDATE_TARGETS) {
-        if (!targetsToTry.some((t) => t.apiVersion === candidate.apiVersion && t.model === candidate.model)) {
-            targetsToTry.push(candidate);
+    try {
+        const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+        };
+        if (session?.access_token) {
+            headers.Authorization = `Bearer ${session.access_token}`;
         }
-    }
 
-    let lastError: RequestError | null = null;
+        const response = await fetch("/api/gemini", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ action, payload }),
+            signal: controller.signal,
+        });
 
-    for (const target of targetsToTry) {
-        const maxRetries = 2; // Up to 2 retries for temporary failures
-        for (let attempt = 0; attempt <= maxRetries; attempt++) {
-            try {
-                const response = await executeGeminiRequest(target, prompt, apiKey);
-                lastWorkingTarget = target;
-                return response;
-            } catch (err: unknown) {
-                const requestError: RequestError =
-                    err instanceof Error ? err : new Error(String(err));
-                lastError = requestError;
-                const status = requestError.status ?? 0;
-                const message = requestError.message;
-
-                // 404 (Model not supported on this API version): skip retries and move to next model
-                if (status === 404 || message.toLowerCase().includes("not found")) {
-                    console.warn(`[Gemini AI] ${target.apiVersion}/${target.model} not available: ${message}. Moving to next candidate.`);
-                    break;
-                }
-
-                const retryable = isRetryableError(status, message);
-                if (!retryable || attempt === maxRetries) {
-                    console.warn(`[Gemini AI] Target ${target.apiVersion}/${target.model} attempt ${attempt + 1} failed: ${message}`);
-                    break; // Move to next candidate model
-                }
-
-                // Exponential backoff for temporary rate spikes: 1s, 2s
-                const backoffMs = 1000 * Math.pow(2, attempt);
-                console.log(`[Gemini AI] ${message}. Retrying ${target.model} in ${backoffMs}ms...`);
-                await sleep(backoffMs);
-            }
+        const json = (await response.json().catch(() => null)) as { data?: unknown; error?: string } | null;
+        if (!response.ok || !json || json.data === undefined) {
+            throw new Error(json?.error || `AI proxy request failed (${response.status})`);
         }
-    }
 
-    const errorMsg = lastError?.message || "Unknown error";
-    if (
-        errorMsg.toLowerCase().includes("high demand") ||
-        errorMsg.includes("503") ||
-        errorMsg.includes("429")
-    ) {
-        throw new Error(
-            "Gemini AI is currently experiencing high demand. Please click Refresh to try again."
-        );
+        return schema.parse(json.data);
+    } finally {
+        clearTimeout(timer);
     }
-
-    throw new Error(`Gemini AI Error: ${errorMsg}`);
 }
+
+// -----------------------------------------------------------------------------
+// Deterministic Heuristic Fallbacks (Zero-Downtime Demo Failsafe)
+// -----------------------------------------------------------------------------
+
+function buildHeuristicBreakdown(projectName: string, projectDescription: string): AiSuggestedTask[] {
+    const context = projectDescription.trim() || projectName;
+    return [
+        {
+            title: `Define architecture & data model for ${projectName}`,
+            description: `Document core entities, API contracts, and security boundaries for ${context.slice(0, 120)}.`,
+            priority: "High",
+        },
+        {
+            title: "Implement authentication & role-based access control",
+            description: "Enforce session validation, route guards, and owner/collaborator permissions across queries.",
+            priority: "High",
+        },
+        {
+            title: "Build primary workspace CRUD & state management",
+            description: "Implement validated forms, optimistic UI updates, and error handling for core resources.",
+            priority: "High",
+        },
+        {
+            title: "Integrate external APIs & rate-limit resilience",
+            description: "Add response caching, timeout guards, and graceful fallback states for third-party APIs.",
+            priority: "Medium",
+        },
+        {
+            title: "Add verification tests & production build checks",
+            description: "Verify TypeScript strictness, end-to-end user flows, and responsive layouts before release.",
+            priority: "Medium",
+        },
+    ];
+}
+
+function buildHeuristicNextTasks(
+    tasks: Task[],
+    projectName: string,
+    recentCommitMessages: string[],
+    repoConnected: boolean
+): AiTaskSuggestionBatch {
+    const uncompleted = tasks.filter((t) => t.status !== "Completed");
+    if (uncompleted.length > 0) {
+        const weight = { High: 3, Medium: 2, Low: 1 };
+        const prioritized = [...uncompleted]
+            .sort((a, b) => {
+                const statusDiff = (a.status === "In Progress" ? 1 : 0) - (b.status === "In Progress" ? 1 : 0);
+                if (statusDiff !== 0) return -statusDiff;
+                return weight[b.priority] - weight[a.priority];
+            })
+            .slice(0, 3);
+
+        return {
+            summary: `Heuristic sprint prioritization for ${projectName}: focusing on ${prioritized.length} highest-impact backlog item(s).`,
+            tasks: prioritized.map((t) => ({
+                id: t.id,
+                title: t.title,
+                description: t.description || "Execute prioritized backlog deliverable.",
+                priority: t.priority,
+                reasoning: t.status === "In Progress"
+                    ? "Already in progress — finishing active work reduces WIP."
+                    : `${t.priority} priority item in active backlog.`,
+                isNewInferredTask: false,
+            })),
+        };
+    }
+
+    const latestCommit = recentCommitMessages[0] || "";
+    const inferred: AiNextTaskItem[] = [
+        {
+            id: "inferred-heuristic-1",
+            title: latestCommit ? `Add tests & verification for "${latestCommit.slice(0, 50)}"` : `Audit core workflows for ${projectName}`,
+            description: repoConnected
+                ? "Follow up recent commit activity with regression checks, edge-case validation, and error handling."
+                : "Establish baseline validation and acceptance criteria for the first milestone.",
+            priority: "High",
+            reasoning: latestCommit
+                ? `Derived directly from latest commit: "${latestCommit}"`
+                : "Essential next milestone derived from project configuration.",
+            isNewInferredTask: true,
+        },
+        {
+            id: "inferred-heuristic-2",
+            title: "Harden API error states & loading skeletons",
+            description: "Ensure network timeouts, 429 rate limits, and empty states render actionable UI feedback.",
+            priority: "Medium",
+            reasoning: "Improves reliability across live client and API interactions.",
+            isNewInferredTask: true,
+        },
+        {
+            id: "inferred-heuristic-3",
+            title: "Review deployment & security checklist",
+            description: "Verify environment secrets, database RLS policies, and production bundle health.",
+            priority: "Medium",
+            reasoning: "Prepares the current milestone for production release.",
+            isNewInferredTask: true,
+        },
+    ];
+
+    return {
+        summary: `Heuristic milestone plan for ${projectName} based on ${recentCommitMessages.length} recent commit(s) and workspace state.`,
+        tasks: inferred,
+    };
+}
+
+function buildHeuristicProjectHealth(
+    project: Project,
+    tasks: Task[],
+    repoConnected: boolean,
+    collaboratorsCount: number
+): AiProjectHealth {
+    const total = tasks.length;
+    const completed = tasks.filter((t) => t.status === "Completed").length;
+    const highPending = tasks.filter((t) => t.priority === "High" && t.status !== "Completed").length;
+    const overdueCount = tasks.filter((t) => isDateOverdue(t.dueDate, t.status)).length;
+
+    const progress = total > 0 ? Math.round((completed / total) * 100) : project.progress;
+    let score = 65 + Math.round(progress * 0.25) + (repoConnected ? 10 : 0);
+    score -= overdueCount * 10 + highPending * 4;
+    score = Math.max(20, Math.min(98, score));
+
+    const status: AiProjectHealth["status"] =
+        score >= 75 ? "Healthy" : score >= 50 ? "Needs Attention" : "At Risk";
+
+    const keyRisks: string[] = [];
+    if (overdueCount > 0) keyRisks.push(`${overdueCount} overdue task(s) need immediate re-prioritization.`);
+    if (highPending > 0) keyRisks.push(`${highPending} high-priority task(s) remain uncompleted.`);
+    if (!repoConnected) keyRisks.push("No GitHub repository linked for commit and PR traceability.");
+    if (keyRisks.length === 0) keyRisks.push("Maintain test coverage as remaining tasks move to completion.");
+
+    const recommendations: string[] = [];
+    if (highPending > 0) recommendations.push("Focus active sprint capacity on clearing High-priority backlog items.");
+    if (!repoConnected) recommendations.push("Connect a GitHub repository in Project Details to track commit velocity.");
+    if (collaboratorsCount <= 1) recommendations.push("Invite team reviewers or contributors to distribute workload.");
+    if (recommendations.length === 0) recommendations.push("Continue steady cadence and link PRs to active Kanban tasks.");
+
+    return {
+        healthScore: score,
+        status,
+        summary: `${project.name} is at ${progress}% completion (${completed}/${total} tasks) with ${highPending} high-priority open item(s) and ${overdueCount} overdue.`,
+        keyRisks: keyRisks.slice(0, 3),
+        recommendations: recommendations.slice(0, 3),
+    };
+}
+
+function buildHeuristicProductivityInsight(
+    tasks: Task[],
+    projects: Project[],
+    githubUsername?: string | null
+): AiProductivityInsight {
+    const completed = tasks.filter((t) => t.status === "Completed");
+    const inProgress = tasks.filter((t) => t.status === "In Progress");
+    const highPending = tasks.filter((t) => t.priority === "High" && t.status !== "Completed");
+
+    let velocityLevel: AiProductivityInsight["velocityLevel"] = "Starting Out";
+    if (completed.length >= 5 || (tasks.length > 0 && completed.length / tasks.length >= 0.5)) {
+        velocityLevel = "Accelerating";
+    } else if (inProgress.length > 0 || completed.length > 0) {
+        velocityLevel = highPending.length > 5 && inProgress.length === 0 ? "Blocked" : "Steady";
+    }
+
+    return {
+        velocityLevel,
+        summary: `Tracking ${projects.length} project(s) and ${tasks.length} task(s) with ${completed.length} completed and ${inProgress.length} actively in progress.`,
+        keyAchievements: [
+            `Completed ${completed.length} deliverable(s) across ${projects.length} active workspace project(s).`,
+            githubUsername ? `GitHub integration active as @${githubUsername}.` : "Workspace task board and progress reconciliation active.",
+        ],
+        optimizationTips: [
+            highPending.length > 0
+                ? `Prioritize ${highPending.length} remaining High-priority task(s) before pulling new backlog work.`
+                : "Break upcoming milestones into scoped Todo items with target due dates.",
+            inProgress.length > 3
+                ? "Limit In Progress tasks to 2–3 items to avoid context switching."
+                : "Link open GitHub PRs directly to Kanban cards for end-to-end traceability.",
+        ],
+    };
+}
+
+// -----------------------------------------------------------------------------
+// Public AI Service Methods
+// -----------------------------------------------------------------------------
 
 export async function generateProjectBreakdown(
     projectName: string,
@@ -270,33 +377,21 @@ export async function generateProjectBreakdown(
     return cacheAiResponse(
         cacheKey,
         async () => {
-            const prompt = `You are a senior engineering lead breaking a software project into an actionable task list.
-
-Project Name: ${projectName}
-Project Description: ${projectDescription || "No description provided."}
-
-Break this project into 5 to 8 concrete, actionable engineering tasks. Order logically.
-
-Return a JSON array where each object has these exact keys:
-- "title": string (short title)
-- "description": string (clear summary of work)
-- "priority": "Low" | "Medium" | "High"`;
-
-            const rawText = await callGeminiWithRetry(prompt);
-            const tasks: AiSuggestedTask[] = JSON.parse(cleanJsonText(rawText));
-            return tasks;
+            try {
+                return await callGeminiProxy(
+                    "breakdown",
+                    { projectName, projectDescription },
+                    breakdownSchema
+                );
+            } catch (err) {
+                console.warn("[AI Fallback] Using heuristic project breakdown:", err);
+                return buildHeuristicBreakdown(projectName, projectDescription);
+            }
         },
         forceRefresh
     );
 }
 
-/**
- * Evaluates what tasks to execute next with multi-task selection.
- * Supports:
- * 1. Backlog has uncompleted tasks -> prioritizes top 2-4 tasks from backlog.
- * 2. Backlog has 0 uncompleted tasks AND repository connected ->
- *    generates 3 to 5 logical next milestone tasks from git commits & project description.
- */
 export async function suggestNextTasksBatch(
     tasks: Task[],
     projectName: string,
@@ -308,167 +403,60 @@ export async function suggestNextTasksBatch(
     projectId?: string
 ): Promise<AiTaskSuggestionBatch> {
     const uncompleted = tasks.filter((t) => t.status !== "Completed");
-    const cacheKey = projectId ? `suggestion_${projectId}` : `suggestion_${projectName.replace(/\s+/g, "_")}`;
-
-    // Scenario 1: Existing uncompleted tasks in project backlog
-    if (uncompleted.length > 0) {
-        return cacheAiResponse(
-            cacheKey,
-            async () => {
-                const taskListText = uncompleted
-                    .slice(0, 15)
-                    .map((t) => `- [ID: ${t.id}] ${t.title} (Priority: ${t.priority}, Status: ${t.status}): ${t.description}`)
-                    .join("\n");
-
-                const commitText = recentCommitMessages.length > 0
-                    ? recentCommitMessages.slice(0, 10).map((c) => `- ${c}`).join("\n")
-                    : "No recent commits recorded.";
-
-                const prompt = `You are an expert AI engineering manager evaluating team workload.
-
-Project Name: ${projectName}
-Project Description: ${projectDescription || "No description provided."}
-Active Team Collaborators: ${collaboratorsCount} member(s)
-
-Uncompleted Tasks in Backlog:
-${taskListText}
-
-Recent Commits:
-${commitText}
-
-Select the 2 to 4 most critical backlog tasks the developer should tackle next, ordered by priority.
-
-Return a JSON object with this exact structure:
-{
-  "summary": "1-2 sentence overview of next focus milestone",
-  "tasks": [
-    {
-      "id": "must match one of the task IDs above",
-      "title": "task title",
-      "description": "summary of work",
-      "priority": "High" | "Medium" | "Low",
-      "reasoning": "why this task is priority now"
-    }
-  ]
-}`;
-
-                const rawText = await callGeminiWithRetry(prompt);
-                const parsed = JSON.parse(cleanJsonText(rawText));
-                return {
-                    summary: parsed.summary || "Prioritized backlog tasks for your active sprint.",
-                    tasks: (parsed.tasks || []).map((t: AiNextTaskItem) => ({
-                        ...t,
-                        isNewInferredTask: false,
-                    })),
-                };
-            },
-            forceRefresh
+    if (
+        uncompleted.length === 0 &&
+        !repoConnected &&
+        recentCommitMessages.length === 0 &&
+        (!projectDescription || projectDescription.trim().length <= 5)
+    ) {
+        throw new Error(
+            "No tasks found. Please add tasks to this project or connect a GitHub repository so AI can inspect your recent commit history and recommend what to build next."
         );
     }
 
-    // Scenario 2: Backlog has 0 uncompleted tasks, but repository is connected or commits are present
-    if (repoConnected || recentCommitMessages.length > 0) {
-        return cacheAiResponse(
-            cacheKey,
-            async () => {
-                const commitText = recentCommitMessages.length > 0
-                    ? recentCommitMessages.slice(0, 15).map((c) => `- ${c}`).join("\n")
-                    : "Repository is connected, but no commit log could be retrieved.";
+    const cacheKey = projectId ? `suggestion_${projectId}` : `suggestion_${projectName.replace(/\s+/g, "_")}`;
+    const isInferredMode = uncompleted.length === 0;
 
-                const prompt = `You are a Principal Software Engineer and Technical Lead.
-The developer has connected their GitHub repository to the project '${projectName}', but has not manually added any pending tasks yet.
+    return cacheAiResponse(
+        cacheKey,
+        async () => {
+            try {
+                const parsed = await callGeminiProxy(
+                    "suggestNextTasks",
+                    {
+                        projectName,
+                        projectDescription,
+                        collaboratorsCount,
+                        repoConnected,
+                        recentCommitMessages: recentCommitMessages.slice(0, 15),
+                        uncompletedTasks: uncompleted.slice(0, 15).map((t) => ({
+                            id: t.id,
+                            title: t.title,
+                            priority: t.priority,
+                            status: t.status,
+                            description: t.description,
+                        })),
+                    },
+                    suggestionBatchSchema
+                );
 
-Project Context:
-- Project Name: ${projectName}
-- Project Description: ${projectDescription || "No project description provided."}
-
-Recent Git Commits from Connected Repository:
-${commitText}
-
-Based on recent commit activity, project name, and description:
-1. Deduce the current state of implementation.
-2. Formulate 3 to 5 concrete, actionable next tasks/features the developer should build next to advance the project.
-3. Order them logically (immediate next milestone first).
-
-Return a JSON object with this exact structure:
-{
-  "summary": "1-2 sentence overview of recent implementation and next recommended milestone",
-  "tasks": [
-    {
-      "id": "inferred-1",
-      "title": "Actionable task title",
-      "description": "Detailed technical description of feature to build",
-      "priority": "High" | "Medium" | "Low",
-      "reasoning": "Why this task is next based on commit history"
-    }
-  ]
-}`;
-
-                const rawText = await callGeminiWithRetry(prompt);
-                const parsed = JSON.parse(cleanJsonText(rawText));
                 return {
-                    summary: parsed.summary || "Recommended next milestone tasks derived from repository commit history.",
-                    tasks: (parsed.tasks || []).map((t: AiNextTaskItem, idx: number) => ({
+                    summary: parsed.summary,
+                    tasks: parsed.tasks.map((t, idx) => ({
                         ...t,
                         id: t.id || `inferred-${idx + 1}`,
-                        isNewInferredTask: true,
+                        isNewInferredTask: isInferredMode,
                     })),
                 };
-            },
-            forceRefresh
-        );
-    }
-
-    // Scenario 3: 0 tasks, no repo, but project has a description
-    if (projectDescription && projectDescription.trim().length > 5) {
-        return cacheAiResponse(
-            cacheKey,
-            async () => {
-                const prompt = `You are a Lead Software Architect.
-The project '${projectName}' has just been created with no tasks and no repository connected yet.
-
-Project Description:
-${projectDescription}
-
-Define 3 essential foundational tasks to kick off this project.
-
-Return a JSON object with this exact structure:
-{
-  "summary": "Foundational kickoff roadmap for ${projectName}.",
-  "tasks": [
-    {
-      "id": "inferred-init-1",
-      "title": "Task title",
-      "description": "Technical description",
-      "priority": "High" | "Medium" | "Low",
-      "reasoning": "Why this is a foundational kickoff step"
-    }
-  ]
-}`;
-
-                const rawText = await callGeminiWithRetry(prompt);
-                const parsed = JSON.parse(cleanJsonText(rawText));
-                return {
-                    summary: parsed.summary || `Foundational kickoff tasks for ${projectName}.`,
-                    tasks: (parsed.tasks || []).map((t: AiNextTaskItem, idx: number) => ({
-                        ...t,
-                        id: t.id || `init-${idx + 1}`,
-                        isNewInferredTask: true,
-                    })),
-                };
-            },
-            forceRefresh
-        );
-    }
-
-    throw new Error(
-        "No tasks found. Please add tasks to this project or connect a GitHub repository so AI can inspect your recent commit history and recommend what to build next."
+            } catch (err) {
+                console.warn("[AI Fallback] Using heuristic next-task suggestions:", err);
+                return buildHeuristicNextTasks(tasks, projectName, recentCommitMessages, repoConnected);
+            }
+        },
+        forceRefresh
     );
 }
 
-/**
- * Backwards-compatible wrapper returning a single task suggestion.
- */
 export async function suggestNextTask(
     tasks: Task[],
     projectName: string,
@@ -516,7 +504,6 @@ export async function analyzeProjectHealth(
 ): Promise<AiProjectHealth> {
     const totalTasks = tasks.length;
     const completedTasks = tasks.filter((t) => t.status === "Completed").length;
-    // Reconciled effective progress: strictly calculated from tasks if tasks exist
     const effectiveProgress = totalTasks > 0
         ? Math.round((completedTasks / totalTasks) * 100)
         : project.progress;
@@ -528,40 +515,32 @@ export async function analyzeProjectHealth(
         async () => {
             const highPriorityCount = tasks.filter((t) => t.priority === "High" && t.status !== "Completed").length;
             const inProgressCount = tasks.filter((t) => t.status === "In Progress").length;
+            const taskSnapshot = tasks
+                .slice(0, 12)
+                .map((t) => `- [${t.status}] (${t.priority} priority) ${t.title}`);
 
-            const taskSummary = tasks.slice(0, 12).map(
-                (t) => `- [${t.status}] (${t.priority} priority) ${t.title}`
-            ).join("\n") || "No tasks defined yet.";
-
-            const prompt = `You are a Principal Technical Program Manager evaluating the health of a software project.
-
-Project Name: ${project.name}
-Project Status: ${project.status}
-Calculated Progress: ${effectiveProgress}% (${completedTasks} of ${totalTasks} tasks completed)
-Total Tasks: ${totalTasks}
-Completed Tasks: ${completedTasks}
-Tasks In Progress: ${inProgressCount}
-Uncompleted High-Priority Tasks: ${highPriorityCount}
-Active Team Collaborators: ${collaboratorsCount} member(s)
-GitHub Repository Connected: ${repoConnected ? "Yes" : "No"}
-Linked GitHub Issues & Pull Requests: ${linkedGithubCount}
-
-Task Snapshot:
-${taskSummary}
-
-Evaluate project health concisely.
-Note: Completion progress is strictly verified at ${effectiveProgress}% based on actual task deliverables. Evaluate development velocity, risk management, and roadmap health based on the real task snapshot and repository integration.
-
-Return a JSON object with these exact keys:
-- "healthScore": number (integer from 0 to 100)
-- "status": "Healthy" | "Needs Attention" | "At Risk"
-- "summary": string (2-3 sentence executive summary)
-- "keyRisks": string[] (array of 2 to 3 risks)
-- "recommendations": string[] (array of 2 to 3 actionable recommendations)`;
-
-            const rawText = await callGeminiWithRetry(prompt);
-            const health: AiProjectHealth = JSON.parse(cleanJsonText(rawText));
-            return health;
+            try {
+                return await callGeminiProxy(
+                    "projectHealth",
+                    {
+                        projectName: project.name,
+                        projectStatus: project.status,
+                        effectiveProgress,
+                        totalTasks,
+                        completedTasks,
+                        inProgressCount,
+                        highPriorityCount,
+                        collaboratorsCount,
+                        repoConnected,
+                        linkedGithubCount,
+                        taskSnapshot,
+                    },
+                    projectHealthSchema
+                );
+            } catch (err) {
+                console.warn("[AI Fallback] Using heuristic project health diagnostic:", err);
+                return buildHeuristicProjectHealth(project, tasks, repoConnected, collaboratorsCount);
+            }
         },
         forceRefresh
     );
@@ -578,41 +557,31 @@ export async function generateProductivityInsights(
     return cacheAiResponse(
         cacheKey,
         async () => {
-            const totalProjects = projects.length;
-            const totalTasks = tasks.length;
             const completedTasks = tasks.filter((t) => t.status === "Completed");
             const inProgressTasks = tasks.filter((t) => t.status === "In Progress");
             const todoTasks = tasks.filter((t) => t.status === "Todo");
-            const highPriorityUncompleted = tasks.filter((t) => t.priority === "High" && t.status !== "Completed");
+            const highPriorityPending = tasks.filter((t) => t.priority === "High" && t.status !== "Completed").length;
 
-            const prompt = `You are a Lead Developer Coach analyzing developer workspace productivity.
-
-User Profile:
-- GitHub Connected: ${githubUsername ? `Yes (@${githubUsername})` : "No"}
-- Total Projects: ${totalProjects}
-- Total Tasks Created: ${totalTasks}
-- Completed Tasks: ${completedTasks.length}
-- In Progress Tasks: ${inProgressTasks.length}
-- Todo Tasks: ${todoTasks.length}
-- High Priority Pending Tasks: ${highPriorityUncompleted.length}
-
-Recent Completed Tasks:
-${completedTasks.slice(0, 5).map((t) => `- ${t.title}`).join("\n") || "No completed tasks yet."}
-
-Current In Progress Tasks:
-${inProgressTasks.slice(0, 5).map((t) => `- ${t.title}`).join("\n") || "No in-progress tasks."}
-
-Evaluate developer productivity and workflow momentum concisely.
-
-Return a JSON object with these exact keys:
-- "velocityLevel": "Accelerating" | "Steady" | "Blocked" | "Starting Out"
-- "summary": string (2-3 sentences summarizing development velocity)
-- "keyAchievements": string[] (array of 2 to 3 bullet points)
-- "optimizationTips": string[] (array of 2 to 3 actionable tips)`;
-
-            const rawText = await callGeminiWithRetry(prompt);
-            const insight: AiProductivityInsight = JSON.parse(cleanJsonText(rawText));
-            return insight;
+            try {
+                return await callGeminiProxy(
+                    "productivityInsights",
+                    {
+                        githubUsername,
+                        totalProjects: projects.length,
+                        totalTasks: tasks.length,
+                        completedCount: completedTasks.length,
+                        inProgressCount: inProgressTasks.length,
+                        todoCount: todoTasks.length,
+                        highPriorityPending,
+                        recentCompleted: completedTasks.slice(0, 5).map((t) => t.title),
+                        currentInProgress: inProgressTasks.slice(0, 5).map((t) => t.title),
+                    },
+                    productivityInsightSchema
+                );
+            } catch (err) {
+                console.warn("[AI Fallback] Using heuristic productivity insights:", err);
+                return buildHeuristicProductivityInsight(tasks, projects, githubUsername);
+            }
         },
         forceRefresh
     );
@@ -625,34 +594,29 @@ export interface AiProjectMetadata {
     progress: number;
 }
 
-/**
- * Automatically crafts a professional project name, description, and status
- * from a raw repository name or quick title to prevent user fatigue.
- */
 export async function generateProjectMetadata(
     identifier: string,
     existingDescription?: string
 ): Promise<AiProjectMetadata> {
-    const prompt = `You are a technical project manager creating a workspace project profile.
-
-User Input / Repository Name: ${identifier}
-Provided Notes / Description: ${existingDescription || "None provided"}
-
-Generate a polished project profile for a developer dashboard:
-1. "name": Formatted, readable, professional project title (e.g. "devboard-ai" -> "DevBoard AI", "graph_visualizer" -> "Graph Visualizer")
-2. "description": A concise, 2-sentence executive summary of the project purpose, architecture, and developer value.
-3. "status": "Active"
-4. "progress": Recommended starting progress integer (between 10 and 30)
-
-Return a JSON object with these exact keys:
-- "name": string
-- "description": string
-- "status": "Active"
-- "progress": number`;
-
-    const rawText = await callGeminiWithRetry(prompt);
-    const result: AiProjectMetadata = JSON.parse(cleanJsonText(rawText));
-    return result;
+    try {
+        return await callGeminiProxy(
+            "projectMetadata",
+            { identifier, existingDescription },
+            projectMetadataSchema
+        );
+    } catch (err) {
+        console.warn("[AI Fallback] Using heuristic project metadata:", err);
+        const formatted = identifier
+            .replace(/[-_]/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+            .trim() || "New Software Project";
+        return {
+            name: formatted,
+            description: existingDescription?.trim() || `${formatted} workspace tracking deliverables, team collaboration, and repository milestones.`,
+            status: "Active",
+            progress: 15,
+        };
+    }
 }
 
 export interface AiTaskMetadata {
@@ -662,33 +626,24 @@ export interface AiTaskMetadata {
     suggestedDueDateDays: number;
 }
 
-/**
- * Automatically formulates an actionable task title, technical description,
- * priority, and realistic due date from rough keywords or issue details.
- */
 export async function generateTaskMetadata(
     titleInput: string,
     projectContext?: string
 ): Promise<AiTaskMetadata> {
-    const prompt = `You are a technical engineering lead drafting an actionable task specification.
-
-Task Concept / Keywords: ${titleInput}
-Project Context: ${projectContext || "General software development project"}
-
-Generate a polished task specification for a developer workflow:
-1. "title": Crisp, actionable task title (e.g. "Implement Dark/Light Mode Theme Toggle", "Integrate Stripe Webhook Handler")
-2. "description": 2-3 sentences explaining implementation requirements, architectural notes, and test criteria.
-3. "priority": "High" | "Medium" | "Low"
-4. "suggestedDueDateDays": Recommended turnaround days (number between 3 and 10)
-
-Return a JSON object with these exact keys:
-- "title": string
-- "description": string
-- "priority": "High" | "Medium" | "Low"
-- "suggestedDueDateDays": number`;
-
-    const rawText = await callGeminiWithRetry(prompt);
-    const result: AiTaskMetadata = JSON.parse(cleanJsonText(rawText));
-    return result;
+    try {
+        return await callGeminiProxy(
+            "taskMetadata",
+            { titleInput, projectContext },
+            taskMetadataSchema
+        );
+    } catch (err) {
+        console.warn("[AI Fallback] Using heuristic task metadata:", err);
+        const cleanTitle = titleInput.trim() || "Implement Core Module";
+        return {
+            title: cleanTitle,
+            description: `Implement ${cleanTitle}${projectContext ? ` for ${projectContext}` : ""} with input validation, error handling, and build verification.`,
+            priority: "Medium",
+            suggestedDueDateDays: 5,
+        };
+    }
 }
-

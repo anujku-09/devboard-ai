@@ -6,11 +6,12 @@ import TaskCard from "./TaskCard";
 interface TaskListProps {
   tasks: Task[];
   projectsMap?: Map<string, string>;
+  isTaskReadOnly?: (task: Task) => boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => Promise<void>;
 }
 
-function TaskList({ tasks, projectsMap, onEdit, onDelete }: TaskListProps) {
+function TaskList({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete }: TaskListProps) {
   if (tasks.length === 0) {
     return (
       <motion.div
@@ -49,6 +50,7 @@ function TaskList({ tasks, projectsMap, onEdit, onDelete }: TaskListProps) {
             <TaskCard
               task={task}
               projectName={projectsMap?.get(task.projectId)}
+              readOnly={isTaskReadOnly?.(task)}
               onEdit={onEdit}
               onDelete={onDelete}
             />

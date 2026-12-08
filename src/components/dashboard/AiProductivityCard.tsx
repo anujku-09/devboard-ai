@@ -52,7 +52,7 @@ function AiProductivityCard({ tasks, projects }: AiProductivityCardProps) {
                     onClick={() => handleGenerate(true)}
                     disabled={loading}
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-ember transition-colors disabled:opacity-50 w-full sm:w-auto shrink-0"
-                    title="Bypass 30-min cache and fetch fresh AI productivity insights"
+                    title="Bypass 24h cache and fetch fresh AI productivity insights"
                 >
                     <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
                     <span>{loading ? "Analyzing..." : "Refresh Insights"}</span>
@@ -75,7 +75,7 @@ function AiProductivityCard({ tasks, projects }: AiProductivityCardProps) {
                             </span>
                             <span className="text-[11px] text-slate-400 flex items-center gap-1">
                                 <Sparkles size={11} className="text-ember" />
-                                Gemini 3.5 Flash
+                                Gemini 2.5 Flash
                             </span>
                         </div>
                         <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-medium">

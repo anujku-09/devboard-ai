@@ -10,8 +10,10 @@ import AiTaskSuggestionModal from "./AiTaskSuggestionModal";
 import ProjectHealthModal from "./ProjectHealthModal";
 import CollaboratorAvatarStack from "./CollaboratorAvatarStack";
 import { getProjectById, updateProjectProgress } from "../../services/projectService";
-import { getTasks } from "../../services/taskService";
+import { invalidateAiCache } from "../../services/aiService";
+import { useTasks } from "../../hooks/useTasks";
 import { useRepositoryConnection } from "../../hooks/useRepositoryConnection";
+import { useProjectRole } from "../../hooks/useProjectRole";
 import type { Project } from "../../types/project";
 import type { Task } from "../../types/task";
 
@@ -87,9 +89,9 @@ function ProjectTaskRow({ task }: { task: Task }) {
 
 function ProjectDetails() {
   const { projectId } = useParams();
+  const { tasks: allTasks, taskLinks, loading: tasksLoading } = useTasks();
   const [project, setProject] = useState<Project | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [projectLoading, setProjectLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [repoPickerOpen, setRepoPickerOpen] = useState(false);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
@@ -106,56 +108,55 @@ function ProjectDetails() {
     disconnect: disconnectRepository,
   } = useRepositoryConnection(projectId);
 
+  const { role: projectRole, canManageRepo, canMutateTasks } = useProjectRole(project);
+
+  const tasks = useMemo(
+    () => (projectId ? allTasks.filter((task) => task.projectId === projectId) : []),
+    [allTasks, projectId]
+  );
+
+  const linkedGithubCount = useMemo(
+    () => tasks.filter((t) => Boolean(taskLinks[t.id])).length,
+    [tasks, taskLinks]
+  );
+
   useEffect(() => {
     async function loadProjectDetails() {
       if (!projectId) {
         setError("Project ID is missing.");
-        setLoading(false);
+        setProjectLoading(false);
         return;
       }
 
       try {
-        setLoading(true);
+        setProjectLoading(true);
         setError(null);
-
-        const [projectData, allTasks] = await Promise.all([
-          getProjectById(projectId),
-          getTasks(),
-        ]);
-
-        const projectTasks = allTasks.filter((task) => task.projectId === projectId);
-        const completed = projectTasks.filter((task) => task.status === "Completed").length;
-        const realProgress = projectTasks.length > 0
-          ? Math.round((completed / projectTasks.length) * 100)
-          : projectData.progress;
-
-        // Auto-reconcile project progress in database if out of sync with tasks
-        if (projectTasks.length > 0 && projectData.progress !== realProgress) {
-          void updateProjectProgress(projectId, realProgress);
-          projectData.progress = realProgress;
-          try {
-            localStorage.removeItem(`health_${projectId}`);
-          } catch {
-            // ignore
-          }
-        }
-
+        const projectData = await getProjectById(projectId);
         setProject(projectData);
-        setTasks(projectTasks);
       } catch (err) {
         console.error(err);
         setError(err instanceof Error ? err.message : "Unable to load project details.");
       } finally {
-        setLoading(false);
+        setProjectLoading(false);
       }
     }
 
     void loadProjectDetails();
   }, [projectId]);
 
+  const loading = projectLoading || tasksLoading;
+
   const completedTasks = tasks.filter((task) => task.status === "Completed").length;
   const totalTasks = tasks.length;
   const taskProgress = totalTasks === 0 ? project?.progress ?? 0 : Math.round((completedTasks / totalTasks) * 100);
+
+  useEffect(() => {
+    if (!project || !projectId || tasks.length === 0) return;
+    if (project.progress !== taskProgress) {
+      void updateProjectProgress(projectId, taskProgress).catch(() => {});
+      invalidateAiCache(`health_${projectId}`);
+    }
+  }, [project, projectId, tasks.length, taskProgress]);
 
   const visibleProjectTasks = showAllProjectTasks ? tasks : tasks.slice(0, 4);
 
@@ -259,14 +260,20 @@ function ProjectDetails() {
             <span>What's Next?</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setBreakdownOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ember text-ink text-xs font-medium hover:bg-ember-dark transition-colors shrink-0"
-          >
-            <Sparkles size={14} />
-            <span>AI Breakdown</span>
-          </button>
+          {canMutateTasks ? (
+            <button
+              type="button"
+              onClick={() => setBreakdownOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ember text-ink text-xs font-medium hover:bg-ember-dark transition-colors shrink-0"
+            >
+              <Sparkles size={14} />
+              <span>AI Breakdown</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-400 text-[11px] font-semibold shrink-0">
+              {projectRole ?? "Viewer"} (Read-Only)
+            </span>
+          )}
 
           <CollaboratorAvatarStack project={project} />
         </div>
@@ -454,14 +461,16 @@ function ProjectDetails() {
                   <span>Open</span>
                 </a>
 
-                <button
-                  type="button"
-                  onClick={() => void disconnectRepository()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-white/10 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
-                >
-                  <Unlink size={15} />
-                  <span>Disconnect</span>
-                </button>
+                {canManageRepo && (
+                  <button
+                    type="button"
+                    onClick={() => void disconnectRepository()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-white/10 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    <Unlink size={15} />
+                    <span>Disconnect</span>
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -480,13 +489,15 @@ function ProjectDetails() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setRepoPickerOpen(true)}
-                className="inline-flex items-center justify-center gap-2 shrink-0 px-4 py-2 rounded-xl bg-ember text-ink text-xs sm:text-sm font-medium hover:bg-ember-dark transition-colors w-full sm:w-auto"
-              >
-                Connect Repository
-              </button>
+              {canManageRepo && (
+                <button
+                  type="button"
+                  onClick={() => setRepoPickerOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 shrink-0 px-4 py-2 rounded-xl bg-ember text-ink text-xs sm:text-sm font-medium hover:bg-ember-dark transition-colors w-full sm:w-auto"
+                >
+                  Connect Repository
+                </button>
+              )}
             </div>
           )}
 
@@ -505,23 +516,10 @@ function ProjectDetails() {
       <ProjectBreakdownModal
         open={breakdownOpen}
         project={project}
+        canMutateTasks={canMutateTasks}
         onClose={() => setBreakdownOpen(false)}
-        onTasksCreated={(newTasks) => {
-          setTasks((prev) => {
-            const next = [...prev, ...newTasks];
-            const completed = next.filter((t) => t.status === "Completed").length;
-            const newProg = Math.round((completed / next.length) * 100);
-            if (project) {
-              void updateProjectProgress(project.id, newProg);
-              setProject({ ...project, progress: newProg });
-              try {
-                localStorage.removeItem(`health_${project.id}`);
-              } catch {
-                // ignore
-              }
-            }
-            return next;
-          });
+        onTasksCreated={() => {
+          invalidateAiCache(`health_${project.id}`);
         }}
       />
 
@@ -530,57 +528,16 @@ function ProjectDetails() {
         project={project}
         tasks={tasks}
         repoConnection={repoConnection}
+        canMutateTasks={canMutateTasks}
         onClose={() => setSuggestionOpen(false)}
-        onTaskUpdated={(updated) => {
-          setTasks((prev) => {
-            const next = prev.map((t) => (t.id === updated.id ? updated : t));
-            const completed = next.filter((t) => t.status === "Completed").length;
-            const newProg = Math.round((completed / next.length) * 100);
-            if (project) {
-              void updateProjectProgress(project.id, newProg);
-              setProject({ ...project, progress: newProg });
-              try {
-                localStorage.removeItem(`health_${project.id}`);
-              } catch {
-                // ignore
-              }
-            }
-            return next;
-          });
+        onTaskUpdated={() => {
+          invalidateAiCache(`health_${project.id}`);
         }}
-        onTaskCreated={(newTask) => {
-          setTasks((prev) => {
-            const next = [newTask, ...prev];
-            const completed = next.filter((t) => t.status === "Completed").length;
-            const newProg = Math.round((completed / next.length) * 100);
-            if (project) {
-              void updateProjectProgress(project.id, newProg);
-              setProject({ ...project, progress: newProg });
-              try {
-                localStorage.removeItem(`health_${project.id}`);
-              } catch {
-                // ignore
-              }
-            }
-            return next;
-          });
+        onTaskCreated={() => {
+          invalidateAiCache(`health_${project.id}`);
         }}
-        onTasksCreated={(newTasks) => {
-          setTasks((prev) => {
-            const next = [...newTasks, ...prev];
-            const completed = next.filter((t) => t.status === "Completed").length;
-            const newProg = Math.round((completed / next.length) * 100);
-            if (project) {
-              void updateProjectProgress(project.id, newProg);
-              setProject({ ...project, progress: newProg });
-              try {
-                localStorage.removeItem(`health_${project.id}`);
-              } catch {
-                // ignore
-              }
-            }
-            return next;
-          });
+        onTasksCreated={() => {
+          invalidateAiCache(`health_${project.id}`);
         }}
       />
 
@@ -589,6 +546,7 @@ function ProjectDetails() {
         project={project}
         tasks={tasks}
         repoConnected={Boolean(repoConnection)}
+        linkedGithubCount={linkedGithubCount}
         onClose={() => setHealthModalOpen(false)}
       />
     </div>

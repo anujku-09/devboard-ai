@@ -21,6 +21,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
 import { useProjects } from "../hooks/useProjects";
 import { useTasks } from "../hooks/useTasks";
+import { useProjectRole } from "../hooks/useProjectRole";
 import { getAllRepositoryConnections } from "../services/repositoryService";
 import type { RepositoryConnection } from "../types/github";
 import { getDisplayName, getInitial } from "../utils/user";
@@ -37,7 +38,7 @@ interface SidebarProps {
 function Sidebar({ isOpen, onClose }: SidebarProps) {
     const { user, logout } = useAuth();
     const { projects } = useProjects();
-    const { tasks, updateTask, createTask } = useTasks();
+    const { tasks, taskLinks } = useTasks();
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -74,7 +75,14 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
     const projectTasks = useMemo(() => {
         if (!targetProject) return [];
         return tasks.filter((t) => t.projectId === targetProject.id);
-    }, [tasks, targetProject?.id]);
+    }, [tasks, targetProject]);
+
+    const linkedGithubCount = useMemo(
+        () => projectTasks.filter((t) => Boolean(taskLinks[t.id])).length,
+        [projectTasks, taskLinks]
+    );
+
+    const { canMutateTasks } = useProjectRole(targetProject);
 
     async function handleLogout() {
         await logout();
@@ -371,7 +379,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                             </span>
                         </div>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                            Gemini 1.5 Flash active for real-time task breakdowns & diagnostic insights.
+                            Gemini 2.5 Flash active for real-time task breakdowns & diagnostic insights.
                         </p>
                     </div>
                 </nav>
@@ -408,6 +416,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                         project={targetProject}
                         tasks={projectTasks}
                         repoConnected={connectedProjectIds.has(targetProject.id)}
+                        linkedGithubCount={linkedGithubCount}
                         onClose={() => setHealthModalOpen(false)}
                     />
 
@@ -416,39 +425,15 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                         project={targetProject}
                         tasks={projectTasks}
                         repoConnection={repoConnections.find((c) => c.projectId === targetProject.id) || null}
+                        canMutateTasks={canMutateTasks}
                         onClose={() => setSuggestionModalOpen(false)}
-                        onTaskUpdated={updateTask}
-                        onTaskCreated={async (newTask) => {
-                            if (!user) return;
-                            await createTask({
-                                projectId: newTask.projectId,
-                                userId: newTask.userId || user.id,
-                                title: newTask.title,
-                                description: newTask.description,
-                                status: newTask.status,
-                                priority: newTask.priority,
-                                dueDate: newTask.dueDate,
-                            });
-                        }}
-                        onTasksCreated={async (newTasks) => {
-                            if (!user) return;
-                            for (const newTask of newTasks) {
-                                await createTask({
-                                    projectId: newTask.projectId,
-                                    userId: newTask.userId || user.id,
-                                    title: newTask.title,
-                                    description: newTask.description,
-                                    status: newTask.status,
-                                    priority: newTask.priority,
-                                    dueDate: newTask.dueDate,
-                                });
-                            }
-                        }}
+                        onTaskUpdated={() => void 0}
                     />
 
                     <ProjectBreakdownModal
                         open={breakdownModalOpen}
                         project={targetProject}
+                        canMutateTasks={canMutateTasks}
                         onClose={() => setBreakdownModalOpen(false)}
                         onTasksCreated={() => void 0}
                     />

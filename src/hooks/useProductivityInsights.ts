@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState } from "react";
 import { generateProductivityInsights, getCachedAiResponse } from "../services/aiService";
 import type { AiProductivityInsight } from "../types/ai";
 import type { Project } from "../types/project";
@@ -10,14 +10,6 @@ export function useProductivityInsights() {
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    // Initial check from localStorage cache (0 API tokens used)
-    useEffect(() => {
-        const cached = getCachedAiResponse<AiProductivityInsight>("productivity");
-        if (cached) {
-            setInsight(cached);
-        }
-    }, []);
 
     const generate = useCallback(
         async (tasks: Task[], projects: Project[], githubUsername?: string | null, forceRefresh: boolean = false) => {

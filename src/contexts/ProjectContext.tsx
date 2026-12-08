@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useAuth } from "../hooks/useAuth";
 import type { Project } from "../types/project";
 import {
   getProjects,
@@ -21,11 +22,19 @@ interface ProjectContextType {
 const ProjectContext = createContext<ProjectContextType | null>(null);
 
 function ProjectProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refreshProjects = useCallback(async () => {
+    if (!user?.id) {
+      setProjects([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -46,7 +55,7 @@ function ProjectProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     void refreshProjects();
@@ -55,9 +64,8 @@ function ProjectProvider({ children }: { children: React.ReactNode }) {
   const createProject = useCallback(async (project: ProjectInput): Promise<Project> => {
     const newProject = await createProjectService(project);
     setProjects((prev) => [newProject, ...prev]);
-    await refreshProjects();
     return newProject;
-  }, [refreshProjects]);
+  }, []);
 
   const updateProject = useCallback(async (id: string, updates: ProjectInput) => {
     const updated = await updateProjectService(id, updates);

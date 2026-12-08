@@ -13,12 +13,16 @@ import type { Task } from "../../types/task";
 
 interface TaskModalProps {
   initialValues?: Partial<Task> | null;
+  allowedProjectIds?: Set<string>;
   onSubmit: (values: TaskFormData) => Promise<void>;
   onClose: () => void;
 }
 
-function TaskModal({ initialValues, onSubmit, onClose }: TaskModalProps) {
-  const { projects, loading } = useProjects();
+function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: TaskModalProps) {
+  const { projects: allProjects, loading } = useProjects();
+  const projects = allowedProjectIds
+    ? allProjects.filter((p) => allowedProjectIds.has(p.id))
+    : allProjects;
 
   const [repoConnection, setRepoConnection] = useState<RepositoryConnection | null>(null);
   const [issues, setIssues] = useState<GithubIssue[]>([]);

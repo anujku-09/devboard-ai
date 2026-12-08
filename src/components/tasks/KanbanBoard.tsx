@@ -3,11 +3,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { CircleDot, GitPullRequest, Link2, Unlink, Edit2, Trash2, ArrowRight, ArrowLeft, CheckCircle2, Clock, ListTodo, ChevronDown, ChevronUp, Folder, Calendar } from "lucide-react";
 import type { Task } from "../../types/task";
 import TaskGithubLinkModal from "./TaskGithubLinkModal";
-import { useTaskGithubLink } from "../../hooks/useTaskGithubLink";
+import { useTasks } from "../../hooks/useTasks";
+import { isDateOverdue } from "../../utils/time";
 
 interface KanbanBoardProps {
     tasks: Task[];
     projectsMap?: Map<string, string>;
+    isTaskReadOnly?: (task: Task) => boolean;
     onEdit: (task: Task) => void;
     onDelete: (task: Task) => Promise<void>;
     onStatusChange: (task: Task, newStatus: Task["status"]) => Promise<void>;
@@ -78,31 +80,26 @@ function CollapsibleTaskDescription({ description }: { description: string }) {
     );
 }
 
-function isOverdue(dueDate: string | null, status: Task["status"]): boolean {
-    if (!dueDate || status === "Completed") return false;
-    const due = new Date(dueDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return due < today;
-}
-
 function KanbanCard({
     task,
     projectName,
+    readOnly = false,
     onEdit,
     onDelete,
     onStatusChange,
 }: {
     task: Task;
     projectName?: string;
+    readOnly?: boolean;
     onEdit: (task: Task) => void;
     onDelete: (task: Task) => Promise<void>;
     onStatusChange: (task: Task, newStatus: Task["status"]) => Promise<void>;
 }) {
     const [linkModalOpen, setLinkModalOpen] = useState(false);
-    const { link, linkToGithub, unlinkFromGithub } = useTaskGithubLink(task.id);
+    const { taskLinks, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
+    const link = taskLinks[task.id] ?? null;
     const [isUpdating, setIsUpdating] = useState(false);
-    const overdue = isOverdue(task.dueDate, task.status);
+    const overdue = isDateOverdue(task.dueDate, task.status);
 
     async function handleStatusShift(newStatus: Task["status"]) {
         setIsUpdating(true);
@@ -183,16 +180,18 @@ function KanbanCard({
                             </span>
                         </a>
 
-                        <button
-                            type="button"
-                            onClick={() => void unlinkFromGithub()}
-                            className="shrink-0 p-1 text-slate-400 hover:text-danger rounded"
-                            title="Unlink"
-                        >
-                            <Unlink size={13} />
-                        </button>
+                        {!readOnly && (
+                            <button
+                                type="button"
+                                onClick={() => void unlinkTaskFromGithub(task.id)}
+                                className="shrink-0 p-1 text-slate-400 hover:text-danger rounded"
+                                title="Unlink"
+                            >
+                                <Unlink size={13} />
+                            </button>
+                        )}
                     </div>
-                ) : (
+                ) : !readOnly ? (
                     <button
                         type="button"
                         onClick={() => setLinkModalOpen(true)}
@@ -201,69 +200,77 @@ function KanbanCard({
                         <Link2 size={13} />
                         <span>Link to GitHub</span>
                     </button>
-                )}
+                ) : null}
             </div>
 
             {/* Actions & Intuitive Status Shift Controls */}
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 min-w-0 flex-wrap">
-                    {prevStatus && (
+            {!readOnly ? (
+                <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1 min-w-0 flex-wrap">
+                        {prevStatus && (
+                            <button
+                                type="button"
+                                onClick={() => void handleStatusShift(prevStatus)}
+                                disabled={isUpdating}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-xs font-medium border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors disabled:opacity-50 shrink-0"
+                                title={`Move to ${prevStatus}`}
+                            >
+                                <ArrowLeft size={12} />
+                                <span>{prevStatus}</span>
+                            </button>
+                        )}
+
+                        {nextStatus && (
+                            <button
+                                type="button"
+                                onClick={() => void handleStatusShift(nextStatus)}
+                                disabled={isUpdating}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-xs font-semibold bg-ember/10 text-ember border border-ember/20 hover:bg-ember/20 transition-colors disabled:opacity-50 shrink-0"
+                                title={`Move to ${nextStatus}`}
+                            >
+                                <span>{nextStatus}</span>
+                                <ArrowRight size={12} />
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
                         <button
                             type="button"
-                            onClick={() => void handleStatusShift(prevStatus)}
-                            disabled={isUpdating}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-xs font-medium border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors disabled:opacity-50 shrink-0"
-                            title={`Move to ${prevStatus}`}
+                            onClick={() => onEdit(task)}
+                            className="text-xs text-ember hover:underline font-medium flex items-center gap-1"
                         >
-                            <ArrowLeft size={12} />
-                            <span>{prevStatus}</span>
+                            <Edit2 size={12} />
+                            <span>Edit</span>
                         </button>
-                    )}
-
-                    {nextStatus && (
                         <button
                             type="button"
-                            onClick={() => void handleStatusShift(nextStatus)}
-                            disabled={isUpdating}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] sm:text-xs font-semibold bg-ember/10 text-ember border border-ember/20 hover:bg-ember/20 transition-colors disabled:opacity-50 shrink-0"
-                            title={`Move to ${nextStatus}`}
+                            onClick={() => void onDelete(task)}
+                            className="text-xs text-danger hover:underline font-medium flex items-center gap-1"
                         >
-                            <span>{nextStatus}</span>
-                            <ArrowRight size={12} />
+                            <Trash2 size={12} />
                         </button>
-                    )}
+                    </div>
                 </div>
-
-                <div className="flex items-center gap-2.5 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => onEdit(task)}
-                        className="text-xs text-ember hover:underline font-medium flex items-center gap-1"
-                    >
-                        <Edit2 size={12} />
-                        <span>Edit</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => void onDelete(task)}
-                        className="text-xs text-danger hover:underline font-medium flex items-center gap-1"
-                    >
-                        <Trash2 size={12} />
-                    </button>
+            ) : (
+                <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 text-[10px] font-medium text-slate-400">
+                    Viewer (Read-Only)
                 </div>
-            </div>
+            )}
 
             <TaskGithubLinkModal
                 open={linkModalOpen}
                 projectId={task.projectId}
                 onClose={() => setLinkModalOpen(false)}
-                onSelect={linkToGithub}
+                onSelect={async (linkType, item) => {
+                    await linkTaskToGithub(task.id, linkType, item);
+                }}
             />
         </motion.div>
     );
 }
 
-function KanbanBoard({ tasks, projectsMap, onEdit, onDelete, onStatusChange }: KanbanBoardProps) {
+function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onStatusChange }: KanbanBoardProps) {
     const [mobileActiveStatus, setMobileActiveStatus] = useState<Task["status"]>("Todo");
     const [showAllMobileTasks, setShowAllMobileTasks] = useState(false);
 
@@ -319,6 +326,7 @@ function KanbanBoard({ tasks, projectsMap, onEdit, onDelete, onStatusChange }: K
                                         key={task.id}
                                         task={task}
                                         projectName={projectsMap?.get(task.projectId)}
+                                        readOnly={isTaskReadOnly?.(task)}
                                         onEdit={onEdit}
                                         onDelete={onDelete}
                                         onStatusChange={onStatusChange}
@@ -395,6 +403,7 @@ function KanbanBoard({ tasks, projectsMap, onEdit, onDelete, onStatusChange }: K
                                                 key={task.id}
                                                 task={task}
                                                 projectName={projectsMap?.get(task.projectId)}
+                                                readOnly={isTaskReadOnly?.(task)}
                                                 onEdit={onEdit}
                                                 onDelete={onDelete}
                                                 onStatusChange={onStatusChange}

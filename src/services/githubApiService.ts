@@ -9,6 +9,22 @@ import type {
 } from "../types/github";
 
 const GITHUB_API_BASE = "https://api.github.com";
+const GITHUB_CACHE_TTL_MS = 60_000;
+
+const githubCache = new Map<string, { timestamp: number; data: unknown }>();
+const inFlightGithubRequests = new Map<string, Promise<unknown>>();
+
+export function invalidateGithubCache(pathPrefix?: string): void {
+    if (!pathPrefix) {
+        githubCache.clear();
+        return;
+    }
+    for (const key of githubCache.keys()) {
+        if (key.startsWith(pathPrefix)) {
+            githubCache.delete(key);
+        }
+    }
+}
 
 interface GithubApiRepo {
     id: number;
@@ -36,29 +52,71 @@ function mapRepo(repo: GithubApiRepo): GithubRepo {
     };
 }
 
-async function githubRequest<T>(path: string): Promise<T> {
+async function githubRequest<T>(path: string, forceRefresh: boolean = false): Promise<T> {
+    if (!forceRefresh) {
+        const cached = githubCache.get(path);
+        if (cached && Date.now() - cached.timestamp <= GITHUB_CACHE_TTL_MS) {
+            return cached.data as T;
+        }
+    }
+
+    const existing = inFlightGithubRequests.get(path) as Promise<T> | undefined;
+    if (existing && !forceRefresh) {
+        return existing;
+    }
+
     const token = await getGithubAccessToken();
 
     if (!token) {
         throw new Error("Connect your GitHub account in Settings before browsing repositories.");
     }
 
-    const response = await fetch(`${GITHUB_API_BASE}${path}`, {
-        headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/vnd.github+json",
-        },
+    const requestPromise = (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10_000);
+
+        try {
+            const response = await fetch(`${GITHUB_API_BASE}${path}`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                },
+                signal: controller.signal,
+            });
+
+            if (response.status === 401) {
+                throw new Error("Your GitHub connection has expired. Reconnect it in Settings.");
+            }
+
+            if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") {
+                const resetEpoch = Number(response.headers.get("x-ratelimit-reset") || "0");
+                const resetTime = resetEpoch
+                    ? new Date(resetEpoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                    : "soon";
+                throw new Error(`GitHub API rate limit reached. Quota resets at ${resetTime}.`);
+            }
+
+            if (!response.ok) {
+                throw new Error(`GitHub API request failed (${response.status}).`);
+            }
+
+            const data = (await response.json()) as T;
+            githubCache.set(path, { timestamp: Date.now(), data });
+            return data;
+        } catch (err) {
+            if (err instanceof Error && err.name === "AbortError") {
+                throw new Error("GitHub API request timed out. Please try again.", { cause: err });
+            }
+            throw err;
+        } finally {
+            clearTimeout(timer);
+        }
+    })().finally(() => {
+        inFlightGithubRequests.delete(path);
     });
 
-    if (response.status === 401) {
-        throw new Error("Your GitHub connection has expired. Reconnect it in Settings.");
-    }
-
-    if (!response.ok) {
-        throw new Error(`GitHub API request failed (${response.status}).`);
-    }
-
-    return response.json() as Promise<T>;
+    inFlightGithubRequests.set(path, requestPromise);
+    return requestPromise;
 }
 
 interface GithubApiCommitAuthor {

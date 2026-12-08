@@ -1,5 +1,5 @@
 import { supabase } from "../lib/supabase";
-import { getProjects, reconcileProjectProgress } from "./projectService";
+import { reconcileProjectProgress } from "./projectService";
 import type { Task } from "../types/task";
 
 type TaskRow = {
@@ -55,37 +55,13 @@ export async function getTasks(): Promise<Task[]> {
 
   if (userError || !user) return [];
 
-  // Fetch all projects accessible to this user (owned or collaborated)
-  const projects = await getProjects();
-  const projectIds = projects.map((p) => p.id);
-
-  if (projectIds.length === 0) {
-    const { data } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    return (data ?? []).map(mapTask);
-  }
-
+  // Hardened RLS (tasks_select_policy) scopes tasks to all owned & collaborated projects in one query
   const { data, error } = await supabase
     .from("tasks")
     .select("*")
-    .in("project_id", projectIds)
     .order("created_at", { ascending: false });
 
-  if (error) {
-    // Fallback to user_id tasks if project in query fails
-    const { data: userTasks } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    return (userTasks ?? []).map(mapTask);
-  }
-
+  if (error) throw getUserFacingError(error);
   return (data ?? []).map(mapTask);
 }
 
@@ -116,7 +92,9 @@ export async function createTask(task: Omit<Task, "id" | "createdAt">): Promise<
   const created = mapTask(data as TaskRow);
 
   // Automatically keep project progress in sync with task completion
-  void reconcileProjectProgress(created.projectId);
+  void reconcileProjectProgress(created.projectId).catch((err) => {
+    console.warn("Background progress reconciliation failed:", err);
+  });
 
   return created;
 }
@@ -147,7 +125,9 @@ export async function updateTask(task: Partial<Omit<Task, "createdAt">> & { id: 
   const updated = mapTask(data as TaskRow);
 
   // Automatically keep project progress in sync with task completion
-  void reconcileProjectProgress(updated.projectId);
+  void reconcileProjectProgress(updated.projectId).catch((err) => {
+    console.warn("Background progress reconciliation failed:", err);
+  });
 
   return updated;
 }
@@ -175,6 +155,8 @@ export async function deleteTask(id: string): Promise<void> {
   if (error) throw getUserFacingError(error);
 
   if (existing?.project_id) {
-    void reconcileProjectProgress(existing.project_id);
+    void reconcileProjectProgress(existing.project_id).catch((err) => {
+      console.warn("Background progress reconciliation failed:", err);
+    });
   }
 }

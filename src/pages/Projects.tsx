@@ -82,7 +82,7 @@ function Projects() {
         }
 
         return sorted;
-    }, [projects, searchTerm, statusFilter, sortOption]);
+    }, [projects, tasks, searchTerm, statusFilter, sortOption]);
 
     function openCreateModal() {
         setEditingProject(null);

@@ -38,3 +38,23 @@ export function formatRelativeTime(isoTimestamp: string): string {
 
     return relativeTimeFormatter.format(Math.round(duration), "years");
 }
+
+/**
+ * Parses a YYYY-MM-DD date string in local time (avoiding UTC midnight shift).
+ */
+export function parseLocalDate(dateStr: string): Date {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+    if (match) {
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
+    return new Date(dateStr);
+}
+
+export function isDateOverdue(dueDate: string | null | undefined, status: string): boolean {
+    if (!dueDate || status === "Completed") return false;
+    const due = parseLocalDate(dueDate);
+    if (Number.isNaN(due.getTime())) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return due < today;
+}

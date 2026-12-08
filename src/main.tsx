@@ -7,6 +7,7 @@ import ToastProvider from "./contexts/ToastProvider";
 import AuthProvider from "./contexts/AuthProvider";
 import ThemeProvider from "./contexts/ThemeProvider";
 import ProjectProvider from "./contexts/ProjectContext";
+import TaskProvider from "./contexts/TaskContext";
 
 createRoot(document.getElementById('root')!).render(
 <StrictMode>
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')!).render(
                 <ToastProvider>
                     <AuthProvider>
                         <ProjectProvider>
-                            <App />
+                            <TaskProvider>
+                                <App />
+                            </TaskProvider>
                         </ProjectProvider>
                     </AuthProvider>
                 </ToastProvider>

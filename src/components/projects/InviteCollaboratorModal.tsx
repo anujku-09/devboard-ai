@@ -5,6 +5,7 @@ import { X, UserPlus, Users, Trash2, Mail, ShieldCheck, ShieldAlert, Eye, Crown 
 
 import { useProjectCollaborators } from "../../hooks/useProjectCollaborators";
 import { useAuth } from "../../hooks/useAuth";
+import { getRolePermissions, resolveProjectRole } from "../../utils/permissions";
 import type { Project, CollaboratorRole } from "../../types/project";
 
 interface InviteCollaboratorModalProps {
@@ -34,6 +35,8 @@ const roleBadges: Record<CollaboratorRole, { label: string; style: string; icon:
 function InviteCollaboratorModal({ open, project, onClose }: InviteCollaboratorModalProps) {
     const { user } = useAuth();
     const { collaborators, loading, error, addCollaborator, removeCollaborator } = useProjectCollaborators(project.id);
+    const currentRole = resolveProjectRole(project, user?.id, user?.email ?? undefined, collaborators);
+    const { canManageTeam } = getRolePermissions(currentRole);
 
     const [email, setEmail] = useState("");
     const [role, setRole] = useState<CollaboratorRole>("Contributor");
@@ -116,7 +119,8 @@ function InviteCollaboratorModal({ open, project, onClose }: InviteCollaboratorM
                             </button>
                         </div>
 
-                        {/* Add Collaborator Form */}
+                        {/* Add Collaborator Form (Owner & Admin Only) */}
+                        {canManageTeam ? (
                         <form onSubmit={handleInvite} className="space-y-3 p-3.5 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-surface-dark-raised/40">
                             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                                 <UserPlus size={13} className="text-ember" />
@@ -158,6 +162,11 @@ function InviteCollaboratorModal({ open, project, onClose }: InviteCollaboratorM
                                 <p className="text-xs text-danger font-medium">{formError || error}</p>
                             )}
                         </form>
+                        ) : (
+                            <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-surface-dark-raised/40 text-xs text-slate-500 dark:text-slate-400">
+                                Your role (<span className="font-semibold">{currentRole ?? "Viewer"}</span>) has read-only access to team membership. Only Owners and Admins can invite or remove collaborators.
+                            </div>
+                        )}
 
                         {/* Existing Team Members List */}
                         <div className="space-y-2 flex-1 overflow-y-auto min-h-0">
@@ -225,14 +234,16 @@ function InviteCollaboratorModal({ open, project, onClose }: InviteCollaboratorM
                                                         <span>{badge.label}</span>
                                                     </span>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => void removeCollaborator(collab.id)}
-                                                        className="p-1 rounded text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors"
-                                                        title="Remove collaborator"
-                                                    >
-                                                        <Trash2 size={13} />
-                                                    </button>
+                                                    {canManageTeam && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void removeCollaborator(collab.id)}
+                                                            className="p-1 rounded text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors"
+                                                            title="Remove collaborator"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
                                         );

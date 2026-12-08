@@ -22,10 +22,11 @@ import { useToast } from "../hooks/useToast";
 import { useAuth } from "../hooks/useAuth";
 import RepositoryPickerModal from "../components/projects/RepositoryPickerModal";
 import { getAllRepositoryConnections, connectRepository, disconnectRepository } from "../services/repositoryService";
-import { listUserRepositories } from "../services/githubApiService";
+import { getUserCollaboratorRoles } from "../services/collaboratorService";
+import { invalidateGithubCache, listUserRepositories } from "../services/githubApiService";
 import { addWorkspaceNotification } from "../services/notificationService";
 import type { GithubRepo, RepositoryConnection } from "../types/github";
-import type { Project } from "../types/project";
+import type { CollaboratorRole, Project } from "../types/project";
 
 function formatRepoTitle(raw: string): string {
     return raw
@@ -42,6 +43,7 @@ function RepositoryHub() {
 
     const [connections, setConnections] = useState<RepositoryConnection[]>([]);
     const [connectionsLoading, setConnectionsLoading] = useState(true);
+    const [collabRoles, setCollabRoles] = useState<Record<string, CollaboratorRole>>({});
 
     // GitHub User Repositories for 1-Click Import
     const [githubRepos, setGithubRepos] = useState<GithubRepo[]>([]);
@@ -82,9 +84,42 @@ function RepositoryHub() {
     }, [githubConnection]);
 
     useEffect(() => {
-        void loadConnections();
-        void loadGithubRepos();
-    }, [loadConnections, loadGithubRepos]);
+        let active = true;
+        void getAllRepositoryConnections()
+            .then((data) => {
+                if (active) setConnections(data);
+            })
+            .catch((err) => console.error("Failed to load connections:", err))
+            .finally(() => {
+                if (active) setConnectionsLoading(false);
+            });
+
+        if (user?.email) {
+            void getUserCollaboratorRoles(user.email).then((roles) => {
+                if (active) setCollabRoles(roles);
+            });
+        }
+
+        if (githubConnection) {
+            void listUserRepositories()
+                .then((data) => {
+                    if (active) setGithubRepos(data);
+                })
+                .catch((err) => {
+                    console.warn("Could not fetch user GitHub repos:", err);
+                    if (active) setGithubRepos([]);
+                });
+        }
+
+        return () => {
+            active = false;
+        };
+    }, [githubConnection, user?.email]);
+
+    const canManageProjectRepo = useCallback(
+        (project: Project) => project.user_id === user?.id || collabRoles[project.id] === "Admin",
+        [user?.id, collabRoles]
+    );
 
     async function handleSelectRepo(repo: GithubRepo) {
         if (!pickerTargetProject) return;
@@ -101,6 +136,7 @@ function RepositoryHub() {
     }
 
     async function handleSync() {
+        invalidateGithubCache();
         await refreshProjects();
         await loadConnections();
         await loadGithubRepos();
@@ -142,12 +178,12 @@ function RepositoryHub() {
     }
 
     const connectedProjectIds = new Set(connections.map((c) => c.projectId));
-    const connectedRepoFullNames = new Set(connections.map((c) => c.fullName.toLowerCase()));
 
     // Available unimported GitHub repositories
     const unimportedRepos = useMemo(() => {
-        return githubRepos.filter((r) => !connectedRepoFullNames.has(r.fullName.toLowerCase()));
-    }, [githubRepos, connectedRepoFullNames]);
+        const connectedFullNames = new Set(connections.map((c) => c.fullName.toLowerCase()));
+        return githubRepos.filter((r) => !connectedFullNames.has(r.fullName.toLowerCase()));
+    }, [githubRepos, connections]);
 
     const isLoading = projectsLoading || connectionsLoading;
 
@@ -213,7 +249,7 @@ function RepositoryHub() {
                             Code Intelligence
                         </p>
                         <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                            Gemini 3.5 Active
+                            Gemini 2.5 Active
                         </p>
                     </div>
                 </div>
@@ -354,14 +390,16 @@ function RepositoryHub() {
                                                     <ExternalLink size={12} className="shrink-0 text-slate-400" />
                                                 </a>
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => void handleUnlinkRepo(project)}
-                                                    className="p-1 rounded text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors shrink-0"
-                                                    title="Unlink Repository"
-                                                >
-                                                    <Unlink size={13} />
-                                                </button>
+                                                {canManageProjectRepo(project) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleUnlinkRepo(project)}
+                                                        className="p-1 rounded text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors shrink-0"
+                                                        title="Unlink Repository"
+                                                    >
+                                                        <Unlink size={13} />
+                                                    </button>
+                                                )}
                                             </div>
                                         ) : (
                                             <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-white/10 bg-slate-50/50 dark:bg-surface-dark-raised/30 text-xs text-slate-400">
@@ -369,13 +407,15 @@ function RepositoryHub() {
                                                     <Link2 size={14} className="shrink-0" />
                                                     <span>No GitHub repository connected</span>
                                                 </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setPickerTargetProject(project)}
-                                                    className="text-xs font-semibold text-ember hover:underline shrink-0"
-                                                >
-                                                    Connect Repo
-                                                </button>
+                                                {canManageProjectRepo(project) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPickerTargetProject(project)}
+                                                        className="text-xs font-semibold text-ember hover:underline shrink-0"
+                                                    >
+                                                        Connect Repo
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -401,7 +441,7 @@ function RepositoryHub() {
                                                 <span>Open Dashboard</span>
                                                 <ArrowRight size={13} />
                                             </Link>
-                                        ) : (
+                                        ) : canManageProjectRepo(project) ? (
                                             <button
                                                 type="button"
                                                 onClick={() => setPickerTargetProject(project)}
@@ -410,6 +450,10 @@ function RepositoryHub() {
                                                 <span>Connect Repo</span>
                                                 <Link2 size={13} />
                                             </button>
+                                        ) : (
+                                            <span className="text-[11px] text-slate-400 font-medium shrink-0">
+                                                Admin required
+                                            </span>
                                         )}
                                     </div>
                                 </div>

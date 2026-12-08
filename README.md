@@ -4,7 +4,7 @@
 [![React 19](https://img.shields.io/badge/React_19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Gemini 3.5 Flash](https://img.shields.io/badge/Gemini_3.5_Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev)
+[![Gemini 2.5 Flash](https://img.shields.io/badge/Gemini_2.5_Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 
 **DevBoard AI** is a production-ready, full-stack developer workspace and task management platform engineered for software teams. It unifies project tracking, Kanban backlog management, GitHub repository metrics, and Gemini 2.5 Flash AI assistance into a single responsive dashboard.
@@ -17,7 +17,7 @@
   - **Project Health Diagnostics**: Evaluates project risks, health scores (0-100), and actionable recommendations.
   - **Feature Breakdown**: Automatically decomposes feature descriptions into 5–10 structured, prioritized tasks.
   - **Task Suggestion**: Analyzes commit history and task backlog to recommend the exact next task to work on.
-  - **30-Min TTL Cache & Heuristic Fallback**: Caches AI responses in `sessionStorage` with manual refresh overrides and heuristic fallbacks during Free Tier API rate limits (15 req/min).
+  - **24h Persistent Cache & Heuristic Fallback**: Caches AI responses in `localStorage` with in-flight deduplication, Zod schema validation, and deterministic heuristic fallbacks during API rate limits or outages.
 
 - 📊 **Dynamic Task-Calculated Progress**:
     > **Progress Formula**: `Progress (%) = (Completed Tasks / Total Tasks) × 100`
@@ -47,8 +47,8 @@
 | **Styling & UI** | Tailwind CSS v4, Lucide React Icons, Framer Motion |
 | **Form & Validation** | React Hook Form, Zod, Zod-Resolver |
 | **Backend & Database** | Supabase (PostgreSQL, Row Level Security, Auth Listener) |
-| **AI SDK** | Google Gemini 2.5 Flash (`@google/genai`) |
-| **Deployment** | Vercel (Production Client SPA Rewrites) |
+| **AI Engine** | Google Gemini 2.5 Flash via `/api/gemini` Serverless Proxy + Zod |
+| **Deployment** | Vercel (SPA Rewrites + Serverless API Functions) |
 
 ---
 
@@ -70,61 +70,22 @@ Create a `.env` file in the project root:
 ```env
 VITE_SUPABASE_URL=https://your-supabase-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-VITE_GEMINI_API_KEY=your_google_gemini_api_key
+GEMINI_API_KEY=your_google_gemini_api_key
 ```
+> Note: `GEMINI_API_KEY` is read strictly on the server (`/api/gemini` Vercel Serverless Function and Vite dev middleware) and is never bundled into client JavaScript.
 
 ### 4. Database Setup (Supabase SQL Editor)
-Run the following SQL snippet in your **Supabase SQL Editor** to create tables and set up Row Level Security (RLS):
+1. Run `supabase/schema.sql` in your **Supabase SQL Editor** to create all core tables (`projects`, `tasks`, `github_connections`, `repository_connections`, `task_github_links`, `project_collaborators`).
+2. Run `supabase/migrations/hardened_rls.sql` immediately afterward to enforce role-based Row Level Security (`Owner`, `Admin`, `Contributor`, `Viewer`) and eliminate permissive `USING (true)` policies:
 
 ```sql
--- 1. Create Projects Table
-CREATE TABLE IF NOT EXISTS public.projects (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    description TEXT,
-    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Completed', 'On Hold')),
-    progress INT NOT NULL DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
--- 2. Create Tasks Table
-CREATE TABLE IF NOT EXISTS public.tasks (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    title TEXT NOT NULL,
-    description TEXT,
-    status TEXT NOT NULL DEFAULT 'Todo' CHECK (status IN ('Todo', 'In Progress', 'Completed')),
-    priority TEXT NOT NULL DEFAULT 'Medium' CHECK (priority IN ('Low', 'Medium', 'High')),
-    due_date TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
--- 3. Create Project Collaborators Table
-CREATE TABLE IF NOT EXISTS public.project_collaborators (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
-    email TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('Admin', 'Contributor', 'Viewer')),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
--- 4. Enable Row Level Security (RLS)
-ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.project_collaborators ENABLE ROW LEVEL SECURITY;
-
--- 5. Set RLS Policies
-CREATE POLICY "Allow authenticated users to read projects" ON public.projects FOR SELECT TO authenticated
-USING (auth.uid() = user_id OR id IN (SELECT project_id FROM public.project_collaborators WHERE lower(email) = lower(auth.jwt() ->> 'email')));
-
-CREATE POLICY "Allow authenticated users to read tasks" ON public.tasks FOR SELECT TO authenticated USING (true);
-CREATE POLICY "Allow authenticated users to write tasks" ON public.tasks FOR INSERT TO authenticated WITH CHECK (true);
-CREATE POLICY "Allow authenticated users to update tasks" ON public.tasks FOR UPDATE TO authenticated USING (true);
-
-CREATE POLICY "Allow authenticated users to read collaborators" ON public.project_collaborators FOR SELECT TO authenticated USING (true);
-CREATE POLICY "Allow authenticated users to insert collaborators" ON public.project_collaborators FOR INSERT TO authenticated WITH CHECK (true);
+-- See supabase/migrations/hardened_rls.sql for the complete production migration.
+-- Core RBAC Enforcement Summary:
+--   - projects: Owner/Admin/Contributor/Viewer can SELECT; Owner/Admin can UPDATE; Owner only DELETE.
+--   - tasks: Owner/Admin/Contributor can INSERT/UPDATE; Viewer is read-only; Owner/Admin/own-Contributor can DELETE.
+--   - project_collaborators: Team members can SELECT; Owner/Admin only INSERT/UPDATE.
+--   - repository_connections: Team members can SELECT; Owner/Admin only manage.
+--   - github_connections: Strictly scoped to auth.uid() = user_id.
 ```
 
 ### 5. Run Development Server

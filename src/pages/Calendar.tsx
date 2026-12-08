@@ -1,22 +1,57 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Filter, Calendar as CalendarIcon, Clock, Plus, Folder } from "lucide-react";
 import CalendarView from "../components/calendar/CalendarView";
 import TaskModal from "../components/tasks/TaskModal";
 import { useTasks } from "../hooks/useTasks";
 import { useProjects } from "../hooks/useProjects";
 import { useAuth } from "../hooks/useAuth";
+import { useToast } from "../hooks/useToast";
+import { getUserCollaboratorRoles } from "../services/collaboratorService";
+import { parseLocalDate } from "../utils/time";
+import type { CollaboratorRole } from "../types/project";
 import type { Task } from "../types/task";
 import type { TaskFormData } from "../schemas/taskSchema";
 
 function Calendar() {
   const { user } = useAuth();
-  const { tasks, loading: tasksLoading, createTask, updateTask, refreshTasks } = useTasks();
+  const { showToast } = useToast();
+  const { tasks, loading: tasksLoading, createTask, updateTask } = useTasks();
   const { projects, loading: projectsLoading } = useProjects();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [initialDueDate, setInitialDueDate] = useState<string | null>(null);
+  const [collabRoles, setCollabRoles] = useState<Record<string, CollaboratorRole>>({});
+
+  useEffect(() => {
+    if (!user?.email) return;
+    let active = true;
+    void getUserCollaboratorRoles(user.email).then((roles) => {
+      if (active) setCollabRoles(roles);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.email]);
+
+  const writableProjectIds = useMemo(() => {
+    const activeRoles = user?.email ? collabRoles : {};
+    const set = new Set<string>();
+    for (const p of projects) {
+      if (p.user_id === user?.id) {
+        set.add(p.id);
+      } else {
+        const role = activeRoles[p.id];
+        if (role === "Admin" || role === "Contributor") {
+          set.add(p.id);
+        }
+      }
+    }
+    return set;
+  }, [projects, user?.id, user?.email, collabRoles]);
+
+  const canCreateAnyTask = writableProjectIds.size > 0;
 
   const projectsMap = useMemo(() => {
     return new Map(projects.map((p) => [p.id, p.name]));
@@ -27,7 +62,7 @@ function Calendar() {
     return tasks.filter((t) => t.projectId === selectedProjectId);
   }, [tasks, selectedProjectId]);
 
-  // Upcoming 7 Days Deadlines
+  // Upcoming 7 Days Deadlines (timezone-safe local date parsing)
   const upcomingDeadlines = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -38,40 +73,51 @@ function Calendar() {
     return visibleTasks
       .filter((t) => {
         if (!t.dueDate || t.status === "Completed") return false;
-        const due = new Date(t.dueDate);
+        const due = parseLocalDate(t.dueDate);
         return due >= today && due <= sevenDaysLater;
       })
-      .sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime());
+      .sort((a, b) => parseLocalDate(a.dueDate!).getTime() - parseLocalDate(b.dueDate!).getTime());
   }, [visibleTasks]);
 
   async function handleSubmit(data: TaskFormData) {
-    if (selectedTask) {
-      await updateTask({ ...selectedTask, ...data, dueDate: data.dueDate ?? null });
-    } else {
-      await createTask({
-        projectId: data.projectId,
-        userId: user?.id ?? "local-user",
-        title: data.title,
-        description: data.description ?? "",
-        status: data.status,
-        priority: data.priority,
-        dueDate: data.dueDate ?? null,
-      });
-    }
+    try {
+      if (selectedTask) {
+        await updateTask({ ...selectedTask, ...data, dueDate: data.dueDate ?? null });
+        showToast("Task updated", "success");
+      } else {
+        await createTask({
+          projectId: data.projectId,
+          userId: user?.id ?? "local-user",
+          title: data.title,
+          description: data.description ?? "",
+          status: data.status,
+          priority: data.priority,
+          dueDate: data.dueDate ?? null,
+        });
+        showToast("Task created", "success");
+      }
 
-    setModalOpen(false);
-    setSelectedTask(null);
-    setInitialDueDate(null);
-    void refreshTasks();
+      setModalOpen(false);
+      setSelectedTask(null);
+      setInitialDueDate(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save task", "error");
+      throw err;
+    }
   }
 
   function handleSelectDate(dateStr: string) {
+    if (!canCreateAnyTask) return;
     setSelectedTask(null);
     setInitialDueDate(dateStr);
     setModalOpen(true);
   }
 
   function handleEditTask(task: Task) {
+    if (!writableProjectIds.has(task.projectId)) {
+      showToast("Viewer role is read-only for this project.", "error");
+      return;
+    }
     setSelectedTask(task);
     setInitialDueDate(null);
     setModalOpen(true);
@@ -127,19 +173,21 @@ function Calendar() {
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedTask(null);
-              setInitialDueDate(null);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-ember px-3 py-1.5 sm:px-3.5 text-xs sm:text-sm font-medium text-ink hover:bg-ember-dark transition-colors shrink-0 shadow-xs"
-          >
-            <Plus size={14} />
-            <span className="hidden sm:inline">Add Task</span>
-            <span className="sm:hidden">Task</span>
-          </button>
+          {canCreateAnyTask && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedTask(null);
+                setInitialDueDate(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-ember px-3 py-1.5 sm:px-3.5 text-xs sm:text-sm font-medium text-ink hover:bg-ember-dark transition-colors shrink-0 shadow-xs"
+            >
+              <Plus size={14} />
+              <span className="hidden sm:inline">Add Task</span>
+              <span className="sm:hidden">Task</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -197,6 +245,7 @@ function Calendar() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-4 backdrop-blur-sm">
           <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark p-4 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <TaskModal
+              allowedProjectIds={writableProjectIds}
               initialValues={
                 selectedTask
                   ? selectedTask

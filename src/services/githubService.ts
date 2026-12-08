@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { invalidateGithubCache } from "./githubApiService";
 import type { GithubConnection } from "../types/github";
 
 const GITHUB_OAUTH_SCOPES = "read:user repo";
@@ -63,11 +64,15 @@ export function watchForGithubProviderToken(
 ): () => void {
     const { data: subscription } = supabase.auth.onAuthStateChange(
         (_event, session) => {
-            void persistProviderTokenFromSession(session).then((connection) => {
-                if (connection) {
-                    onConnected(connection);
-                }
-            });
+            void persistProviderTokenFromSession(session)
+                .then((connection) => {
+                    if (connection) {
+                        onConnected(connection);
+                    }
+                })
+                .catch((err) => {
+                    console.error("Failed to persist GitHub provider token:", err);
+                });
         }
     );
 
@@ -176,4 +181,5 @@ export async function disconnectGithub(): Promise<void> {
   }
 
   await supabase.auth.refreshSession();
+  invalidateGithubCache();
 }

@@ -1,4 +1,5 @@
 import type { Task } from "../../types/task";
+import { parseLocalDate } from "../../utils/time";
 
 const statusStyles: Record<Task["status"], string> = {
     Todo: "bg-slate-500/10 text-slate-500 dark:text-slate-400",
@@ -19,7 +20,7 @@ function TaskItem({ task }: TaskItemProps) {
                 </p>
                 {task.dueDate && (
                     <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
-                        Due {new Date(task.dueDate).toLocaleDateString()}
+                        Due {parseLocalDate(task.dueDate).toLocaleDateString()}
                     </p>
                 )}
             </div>

@@ -5,6 +5,7 @@ import { X, Activity, AlertTriangle, ShieldCheck, RefreshCw } from "lucide-react
 import { useProjectHealth } from "../../hooks/useProjectHealth";
 import { useProjectCollaborators } from "../../hooks/useProjectCollaborators";
 import { reconcileProjectProgress } from "../../services/projectService";
+import { invalidateAiCache } from "../../services/aiService";
 import type { Project } from "../../types/project";
 import type { Task } from "../../types/task";
 
@@ -31,6 +32,7 @@ interface ProjectHealthModalProps {
     project: Project;
     tasks: Task[];
     repoConnected: boolean;
+    linkedGithubCount?: number;
     onClose: () => void;
 }
 
@@ -39,6 +41,7 @@ function ProjectHealthModal({
     project,
     tasks,
     repoConnected,
+    linkedGithubCount = 0,
     onClose,
 }: ProjectHealthModalProps) {
     const { health, loading, error, analyze } = useProjectHealth();
@@ -55,9 +58,9 @@ function ProjectHealthModal({
         setReconciling(true);
         try {
             const newProgress = await reconcileProjectProgress(project.id);
-            project.progress = newProgress;
-            localStorage.removeItem(`health_${project.id}`);
-            await analyze(project, tasks, repoConnected, true, Math.max(1, collaborators.length + 1), 0);
+            const updatedProject = { ...project, progress: newProgress };
+            invalidateAiCache(`health_${project.id}`);
+            await analyze(updatedProject, tasks, repoConnected, true, Math.max(1, collaborators.length + 1), linkedGithubCount);
         } catch (err) {
             console.error("Failed to reconcile progress:", err);
         } finally {
@@ -67,7 +70,8 @@ function ProjectHealthModal({
 
     useEffect(() => {
         if (!open || !project?.id) return;
-        void analyze(project, tasks, repoConnected, false, Math.max(1, collaborators.length + 1), 0);
+        void analyze(project, tasks, repoConnected, false, Math.max(1, collaborators.length + 1), linkedGithubCount);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, project?.id]);
 
     return createPortal(
@@ -102,10 +106,10 @@ function ProjectHealthModal({
                             <div className="flex items-center gap-2 shrink-0">
                                 <button
                                     type="button"
-                                    onClick={() => void analyze(project, tasks, repoConnected, true, Math.max(1, collaborators.length + 1), 0)}
+                                    onClick={() => void analyze(project, tasks, repoConnected, true, Math.max(1, collaborators.length + 1), linkedGithubCount)}
                                     disabled={loading}
                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-ember hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
-                                    title="Bypass 30-min cache and fetch fresh AI analysis"
+                                    title="Bypass 24h cache and fetch fresh AI analysis"
                                 >
                                     <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
                                     <span>Refresh</span>
@@ -163,7 +167,7 @@ function ProjectHealthModal({
                                     <p className="text-xs sm:text-sm text-danger font-medium">{error}</p>
                                     <button
                                         type="button"
-                                        onClick={() => void analyze(project, tasks, repoConnected, true, Math.max(1, collaborators.length + 1), 0)}
+                                        onClick={() => void analyze(project, tasks, repoConnected, true, Math.max(1, collaborators.length + 1), linkedGithubCount)}
                                         disabled={loading}
                                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-ember text-ink text-xs font-semibold hover:bg-ember-dark transition-colors shadow-xs"
                                     >

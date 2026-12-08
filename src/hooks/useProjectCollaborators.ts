@@ -3,6 +3,7 @@ import {
     getProjectCollaborators,
     addProjectCollaborator,
     removeProjectCollaborator,
+    onCollaboratorsChange,
 } from "../services/collaboratorService";
 import type { ProjectCollaborator, CollaboratorRole } from "../types/project";
 
@@ -34,7 +35,11 @@ export function useProjectCollaborators(projectId: string | undefined) {
 
     useEffect(() => {
         void refresh();
-    }, [refresh]);
+        if (!projectId) return;
+        return onCollaboratorsChange(projectId, () => {
+            void refresh();
+        });
+    }, [refresh, projectId]);
 
     const addCollaborator = useCallback(
         async (email: string, role: CollaboratorRole) => {

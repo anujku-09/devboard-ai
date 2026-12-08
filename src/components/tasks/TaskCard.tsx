@@ -3,11 +3,13 @@ import { motion } from "framer-motion";
 import { CircleDot, GitPullRequest, Link2, Unlink, Folder, Calendar } from "lucide-react";
 import type { Task } from "../../types/task";
 import TaskGithubLinkModal from "./TaskGithubLinkModal";
-import { useTaskGithubLink } from "../../hooks/useTaskGithubLink";
+import { useTasks } from "../../hooks/useTasks";
+import { isDateOverdue } from "../../utils/time";
 
 interface TaskCardProps {
   task: Task;
   projectName?: string;
+  readOnly?: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => Promise<void>;
 }
@@ -53,21 +55,14 @@ function CollapsibleTaskDescription({ description }: { description: string }) {
   );
 }
 
-function isOverdue(dueDate: string | null, status: Task["status"]): boolean {
-  if (!dueDate || status === "Completed") return false;
-  const due = new Date(dueDate);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return due < today;
-}
-
-function TaskCard({ task, projectName, onEdit, onDelete }: TaskCardProps) {
+function TaskCard({ task, projectName, readOnly = false, onEdit, onDelete }: TaskCardProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
-  const { link, linkToGithub, unlinkFromGithub } = useTaskGithubLink(task.id);
+  const { taskLinks, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
+  const link = taskLinks[task.id] ?? null;
 
-  const overdue = isOverdue(task.dueDate, task.status);
+  const overdue = isDateOverdue(task.dueDate, task.status);
 
   async function handleConfirmDelete() {
     setIsDeleting(true);
@@ -152,16 +147,18 @@ function TaskCard({ task, projectName, onEdit, onDelete }: TaskCardProps) {
               </span>
             </a>
 
-            <button
-              type="button"
-              onClick={() => void unlinkFromGithub()}
-              className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors"
-              aria-label="Unlink from GitHub"
-            >
-              <Unlink size={13} />
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => void unlinkTaskFromGithub(task.id)}
+                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors"
+                aria-label="Unlink from GitHub"
+              >
+                <Unlink size={13} />
+              </button>
+            )}
           </div>
-        ) : (
+        ) : !readOnly ? (
           <button
             type="button"
             onClick={() => setLinkModalOpen(true)}
@@ -170,9 +167,10 @@ function TaskCard({ task, projectName, onEdit, onDelete }: TaskCardProps) {
             <Link2 size={13} />
             <span>Link to GitHub</span>
           </button>
-        )}
+        ) : null}
       </div>
 
+      {!readOnly ? (
       <div className="pt-3 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-end gap-3">
         {confirmingDelete ? (
           <>
@@ -215,12 +213,19 @@ function TaskCard({ task, projectName, onEdit, onDelete }: TaskCardProps) {
           </>
         )}
       </div>
+      ) : (
+        <div className="pt-3 border-t border-slate-200/60 dark:border-white/10 text-[10px] font-medium text-slate-400">
+          Viewer (Read-Only)
+        </div>
+      )}
 
       <TaskGithubLinkModal
         open={linkModalOpen}
         projectId={task.projectId}
         onClose={() => setLinkModalOpen(false)}
-        onSelect={linkToGithub}
+        onSelect={async (linkType, item) => {
+          await linkTaskToGithub(task.id, linkType, item);
+        }}
       />
     </motion.div>
   );

@@ -5,7 +5,7 @@ import type { Project } from "../../types/project";
 import ProgressBar from "../dashboard/ProgressBar";
 import CollaboratorAvatarStack from "./CollaboratorAvatarStack";
 import { useTasks } from "../../hooks/useTasks";
-import { useAuth } from "../../hooks/useAuth";
+import { useProjectRole } from "../../hooks/useProjectRole";
 import { calculateProjectProgress } from "../../utils/projectProgress";
 
 interface ProjectCardProps {
@@ -26,13 +26,11 @@ function ProjectCard({
     onDelete,
 }: ProjectCardProps) {
     const navigate = useNavigate();
-    const { user } = useAuth();
     const { tasks } = useTasks();
+    const { canEditProject, canDeleteProject } = useProjectRole(project);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    const projectOwnerId = project.user_id || (project as unknown as { userId?: string }).userId;
-    const isOwner = Boolean(user?.id && projectOwnerId && user.id === projectOwnerId);
     const calculated = calculateProjectProgress(tasks, project.id, project.progress);
 
     async function handleConfirmDelete(event: MouseEvent<HTMLButtonElement>) {
@@ -140,14 +138,16 @@ function ProjectCard({
                         </>
                     ) : (
                         <>
-                            <button
-                                type="button"
-                                onClick={handleEdit}
-                                className="text-xs font-medium text-ember hover:text-ember-dark transition-colors"
-                            >
-                                Edit
-                            </button>
-                            {isOwner && (
+                            {canEditProject && (
+                                <button
+                                    type="button"
+                                    onClick={handleEdit}
+                                    className="text-xs font-medium text-ember hover:text-ember-dark transition-colors"
+                                >
+                                    Edit
+                                </button>
+                            )}
+                            {canDeleteProject && (
                                 <button
                                     type="button"
                                     onClick={handleDeleteClick}
