@@ -7,6 +7,7 @@ import CollaboratorAvatarStack from "./CollaboratorAvatarStack";
 import { useTasks } from "../../hooks/useTasks";
 import { useProjectRole } from "../../hooks/useProjectRole";
 import { calculateProjectProgress } from "../../utils/projectProgress";
+import { handleSpotlightMouseMove } from "../../utils/spotlight";
 
 interface ProjectCardProps {
     project: Project;
@@ -62,9 +63,9 @@ function ProjectCard({
     return (
         <motion.div
             layout
-            whileHover={{ y: -3 }}
             transition={{ duration: 0.2 }}
-            className="group cursor-pointer glass-card p-3.5 sm:p-6 hover:border-ember/40 dark:hover:border-white/20 transition-all duration-300 shadow-xs min-w-0 flex flex-col justify-between"
+            onMouseMove={handleSpotlightMouseMove}
+            className="group cursor-pointer glass-card-hover spotlight-card p-3.5 sm:p-6 min-w-0 flex flex-col justify-between"
             onClick={handleOpenProject}
             role="button"
             tabIndex={0}

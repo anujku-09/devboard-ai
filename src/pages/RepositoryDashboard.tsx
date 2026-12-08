@@ -28,6 +28,7 @@ import { useRepositoryConnection } from "../hooks/useRepositoryConnection";
 import { useGithubCommits } from "../hooks/useGithubCommits";
 import { useGithubPullRequests } from "../hooks/useGithubPullRequests";
 import { useGithubIssues } from "../hooks/useGithubIssues";
+import { handleSpotlightMouseMove } from "../utils/spotlight";
 import { formatRelativeTime } from "../utils/time";
 import type { Project } from "../types/project";
 import type { GithubIssue, GithubPullRequest, PullRequestState } from "../types/github";
@@ -264,7 +265,10 @@ function RepositoryDashboard() {
             ) : (
                 <>
                     {/* Repository Header & Top Contributors */}
-                    <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
+                    <div
+                        onMouseMove={handleSpotlightMouseMove}
+                        className="glass-card spotlight-card p-4 sm:p-6 space-y-4 min-w-0"
+                    >
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
                             <div className="flex items-center gap-3 min-w-0">
                                 <span className="p-2 rounded-xl bg-signal/10 text-signal shrink-0">

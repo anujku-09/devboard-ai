@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate } from "react-router-dom";
@@ -13,6 +13,8 @@ import { signupSchema } from "../schemas/authSchema";
 import type { SignupFormData } from "../schemas/authSchema";
 
 import logoSvg from "../assets/logo.svg";
+
+const Auth3DScene = lazy(() => import("../components/auth/Auth3DScene"));
 
 function Signup() {
   const { showToast } = useToast();
@@ -57,6 +59,9 @@ function Signup() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-paper dark:bg-ink relative overflow-hidden isolate">
       <div className="pointer-events-none absolute inset-0 -z-10 bg-dev-grid" />
+      <Suspense fallback={null}>
+        <Auth3DScene />
+      </Suspense>
       <div className="pointer-events-none absolute -top-32 -right-32 -z-10 h-96 w-96 rounded-full bg-ember/20 blur-3xl dark:bg-ember/12" />
       <div className="pointer-events-none absolute top-1/4 -left-24 -z-10 h-80 w-80 rounded-full bg-ai/15 blur-3xl dark:bg-ai/15" />
       <div className="pointer-events-none absolute -bottom-32 -left-32 -z-10 h-96 w-96 rounded-full bg-signal/20 blur-3xl dark:bg-signal/12" />

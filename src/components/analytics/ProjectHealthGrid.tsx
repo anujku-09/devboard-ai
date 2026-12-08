@@ -5,6 +5,7 @@ import type { Project } from "../../types/project";
 import ProgressBar from "../dashboard/ProgressBar";
 import { useTasks } from "../../hooks/useTasks";
 import { calculateProjectProgress } from "../../utils/projectProgress";
+import { handleSpotlightMouseMove } from "../../utils/spotlight";
 
 interface ProjectHealthGridProps {
     projects: Project[];
@@ -57,7 +58,8 @@ function ProjectHealthGrid({ projects }: ProjectHealthGridProps) {
                         return (
                             <div
                                 key={project.id}
-                                className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-4 space-y-3 min-w-0"
+                                onMouseMove={handleSpotlightMouseMove}
+                                className="spotlight-card rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-4 space-y-3 min-w-0"
                             >
                                 <div className="flex items-start justify-between gap-2 min-w-0">
                                     <div className="min-w-0 flex-1">

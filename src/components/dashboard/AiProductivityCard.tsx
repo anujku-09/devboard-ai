@@ -3,6 +3,7 @@ import { Zap, RefreshCw, Trophy, Lightbulb, CheckCircle2, Sparkles } from "lucid
 
 import { useProductivityInsights } from "../../hooks/useProductivityInsights";
 import { useGithubConnection } from "../../hooks/useGithubConnection";
+import { handleSpotlightMouseMove } from "../../utils/spotlight";
 import type { Project } from "../../types/project";
 import type { Task } from "../../types/task";
 
@@ -32,7 +33,8 @@ function AiProductivityCard({ tasks, projects }: AiProductivityCardProps) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
-            className="ai-surface-card p-4 sm:p-6 max-w-full overflow-hidden"
+            onMouseMove={handleSpotlightMouseMove}
+            className="ai-surface-card spotlight-card p-4 sm:p-6 max-w-full overflow-hidden"
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">

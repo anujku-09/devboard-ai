@@ -105,16 +105,16 @@ function ProjectBreakdownModal({ open, project, canMutateTasks = true, onClose, 
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.15 }}
-                    className="fixed inset-0 bg-ink/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4"
+                    className="fixed inset-0 bg-ink/60 bg-[radial-gradient(circle_at_top,rgba(139,92,246,0.16),transparent_55%),radial-gradient(circle_at_bottom_right,rgba(245,165,36,0.12),transparent_50%)] backdrop-blur-md flex items-center justify-center z-50 p-3 sm:p-4"
                     onClick={onClose}
                 >
                     <motion.div
-                        initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                        initial={{ opacity: 0, y: 10, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 12, scale: 0.97 }}
-                        transition={{ duration: 0.2, ease: "easeOut" }}
+                        exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                        transition={{ type: "spring", duration: 0.18, bounce: 0.15 }}
                         onClick={(event) => event.stopPropagation()}
-                        className="bg-white dark:bg-surface-dark border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl w-full max-w-lg p-4 sm:p-6 max-h-[85vh] flex flex-col"
+                        className="ai-surface-card w-full max-w-lg p-4 sm:p-6 max-h-[85vh] flex flex-col shadow-2xl"
                     >
                         <div className="flex justify-between items-center mb-2">
                             <div className="flex items-center gap-2">

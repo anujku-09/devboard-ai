@@ -21,6 +21,7 @@ import { useProjects } from "../hooks/useProjects";
 import { useGithubConnection } from "../hooks/useGithubConnection";
 import { useToast } from "../hooks/useToast";
 import { useAuth } from "../hooks/useAuth";
+import { handleSpotlightMouseMove } from "../utils/spotlight";
 import RepositoryPickerModal from "../components/projects/RepositoryPickerModal";
 import { getAllRepositoryConnections, connectRepository, disconnectRepository } from "../services/repositoryService";
 import { getUserCollaboratorRoles } from "../services/collaboratorService";
@@ -228,7 +229,10 @@ function RepositoryHub() {
 
             {/* Top Workspace Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                <div className="glass-card p-3.5 sm:p-5 flex items-center gap-3.5">
+                <div
+                    onMouseMove={handleSpotlightMouseMove}
+                    className="glass-card spotlight-card p-3.5 sm:p-5 flex items-center gap-3.5"
+                >
                     <div className="p-3 rounded-xl bg-signal/12 border border-signal/20 text-signal shrink-0">
                         <GitBranch size={22} />
                     </div>
@@ -242,7 +246,10 @@ function RepositoryHub() {
                     </div>
                 </div>
 
-                <div className="glass-card p-3.5 sm:p-5 flex items-center gap-3.5">
+                <div
+                    onMouseMove={handleSpotlightMouseMove}
+                    className="glass-card spotlight-card p-3.5 sm:p-5 flex items-center gap-3.5"
+                >
                     <div className="p-3 rounded-xl bg-ember/12 border border-ember/20 text-ember shrink-0">
                         <ShieldCheck size={22} />
                     </div>
@@ -256,7 +263,10 @@ function RepositoryHub() {
                     </div>
                 </div>
 
-                <div className="ai-surface-card p-3.5 sm:p-5 flex items-center gap-3.5">
+                <div
+                    onMouseMove={handleSpotlightMouseMove}
+                    className="ai-surface-card spotlight-card p-3.5 sm:p-5 flex items-center gap-3.5"
+                >
                     <div className="p-3 rounded-xl bg-ai/15 border border-ai/25 text-ai shrink-0">
                         <GitCommit size={22} />
                     </div>
@@ -393,7 +403,8 @@ function RepositoryHub() {
                             return (
                                 <div
                                     key={project.id}
-                                    className="glass-card-hover p-4 sm:p-5 space-y-3.5 flex flex-col justify-between"
+                                    onMouseMove={handleSpotlightMouseMove}
+                                    className="glass-card-hover spotlight-card p-4 sm:p-5 space-y-3.5 flex flex-col justify-between"
                                 >
                                     <div className="space-y-2">
                                         <div className="flex items-start justify-between gap-2">

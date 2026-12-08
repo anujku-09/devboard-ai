@@ -233,15 +233,15 @@ function CommandPaletteModal({ open, onClose }: CommandPaletteModalProps) {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: 0.12 }}
-                    className="fixed inset-0 z-50 bg-ink/65 backdrop-blur-md flex items-start justify-center pt-[12vh] px-3 sm:px-4"
+                    transition={{ duration: 0.15 }}
+                    className="fixed inset-0 z-50 bg-ink/60 bg-[radial-gradient(circle_at_top,rgba(245,165,36,0.14),transparent_52%),radial-gradient(circle_at_bottom_right,rgba(139,92,246,0.14),transparent_50%)] backdrop-blur-md flex items-start justify-center pt-[12vh] px-3 sm:px-4"
                     onClick={onClose}
                 >
                     <motion.div
-                        initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                        initial={{ opacity: 0, y: -6, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                        transition={{ duration: 0.15 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                        transition={{ type: "spring", duration: 0.18, bounce: 0.15 }}
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={handleKeyDown}
                         className="glass-card w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"

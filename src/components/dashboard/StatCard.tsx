@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { handleSpotlightMouseMove } from "../../utils/spotlight";
 
 interface StatCardProps {
     title: string;
@@ -34,6 +35,7 @@ function StatCard({
 }: StatCardProps) {
     return (
         <div
+            onMouseMove={handleSpotlightMouseMove}
             onClick={onClick}
             role={onClick ? "button" : undefined}
             tabIndex={onClick ? 0 : undefined}
@@ -47,7 +49,7 @@ function StatCard({
                       }
                     : undefined
             }
-            className={`glass-card-hover p-3 sm:p-5 ${accentStyles[accent].border} ${
+            className={`glass-card-hover spotlight-card p-3 sm:p-5 ${accentStyles[accent].border} ${
                 onClick ? "cursor-pointer" : ""
             }`}
         >

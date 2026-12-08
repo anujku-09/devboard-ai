@@ -100,7 +100,6 @@ function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onE
   return (
     <motion.div
       layout
-      whileHover={{ y: -2 }}
       transition={{ duration: 0.2 }}
       className={`glass-card-hover p-4 sm:p-6 w-full max-w-full overflow-hidden space-y-4 ${priorityAccentBorders[task.priority]}`}
     >
