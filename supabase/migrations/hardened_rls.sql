@@ -123,28 +123,42 @@ grant select, insert, update, delete on public.repository_connections to authent
 grant select, insert, update, delete on public.task_github_links to authenticated;
 
 -- -----------------------------------------------------------------------------
+-- 2B. Cleanly Drop ALL Existing Policies on Core Tables (Prevents Stray Conflicts)
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+    pol record;
+begin
+    for pol in
+        select schemaname, tablename, policyname
+        from pg_policies
+        where schemaname = 'public'
+          and tablename in (
+              'projects',
+              'tasks',
+              'project_collaborators',
+              'repository_connections',
+              'task_github_links',
+              'github_connections'
+          )
+    loop
+        execute format('drop policy if exists %I on %I.%I;', pol.policyname, pol.schemaname, pol.tablename);
+    end loop;
+end $$;
+
+-- -----------------------------------------------------------------------------
 -- 3. PROJECTS Policies (Owner: Full | Admin: Read/Update | Contributor/Viewer: Read)
 -- -----------------------------------------------------------------------------
 
 alter table public.projects enable row level security;
 
-drop policy if exists "Users can view their own projects" on public.projects;
-drop policy if exists "Users can view own projects" on public.projects;
-drop policy if exists "Users can insert their own projects" on public.projects;
-drop policy if exists "Users can update their own projects" on public.projects;
-drop policy if exists "Users can delete their own projects" on public.projects;
-drop policy if exists "Allow authenticated users to read projects" on public.projects;
-drop policy if exists "Allow authenticated users to update projects" on public.projects;
-drop policy if exists "projects_select_policy" on public.projects;
-drop policy if exists "projects_insert_policy" on public.projects;
-drop policy if exists "projects_update_policy" on public.projects;
-drop policy if exists "projects_delete_policy" on public.projects;
-
 create policy "projects_select_policy"
     on public.projects for select
     to authenticated
     using (
-        public.has_project_role(id, array['Owner', 'Admin', 'Contributor', 'Viewer'])
+        auth.uid() = user_id
+        or public.has_project_role(id, array['Admin', 'Contributor', 'Viewer'])
     );
 
 create policy "projects_insert_policy"
@@ -156,10 +170,14 @@ create policy "projects_update_policy"
     on public.projects for update
     to authenticated
     using (
-        public.has_project_role(id, array['Owner', 'Admin'])
+        auth.uid() = user_id
+        or public.has_project_role(id, array['Admin'])
     )
     with check (
-        public.has_project_role(id, array['Owner', 'Admin'])
+        (
+            auth.uid() = user_id
+            or public.has_project_role(id, array['Admin'])
+        )
         and public.is_same_project_owner(id, user_id)
     );
 
