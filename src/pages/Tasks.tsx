@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, LayoutGrid, List, Filter, Calendar as CalendarIcon } from "lucide-react";
+import { Plus, RefreshCw, LayoutGrid, List, Filter, Calendar as CalendarIcon, Search, GitPullRequest, AlertCircle } from "lucide-react";
 import TaskList from "../components/tasks/TaskList";
 import KanbanBoard from "../components/tasks/KanbanBoard";
 import CalendarView from "../components/calendar/CalendarView";
@@ -9,20 +9,37 @@ import { useProjects } from "../hooks/useProjects";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../hooks/useToast";
 import { getUserCollaboratorRoles } from "../services/collaboratorService";
+import { isDateOverdue } from "../utils/time";
 import type { CollaboratorRole } from "../types/project";
-import type { Task } from "../types/task";
+import type { Task, TaskPriority } from "../types/task";
 import type { TaskFormData } from "../schemas/taskSchema";
+
+type PriorityFilter = "All" | TaskPriority;
 
 function Tasks() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { tasks, loading: tasksLoading, error, createTask, updateTask, deleteTask, refreshTasks } = useTasks();
+  const {
+    tasks,
+    taskLinks,
+    loading: tasksLoading,
+    error,
+    createTask,
+    updateTask,
+    deleteTask,
+    refreshTasks,
+    syncGithubLinkStates,
+  } = useTasks();
   const { projects, loading: projectsLoading } = useProjects();
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [open, setOpen] = useState(false);
   const [initialDueDate, setInitialDueDate] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "calendar">("kanban");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("All");
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [syncingGithub, setSyncingGithub] = useState(false);
   const [collabRoles, setCollabRoles] = useState<Record<string, CollaboratorRole>>({});
 
   useEffect(() => {
@@ -59,16 +76,60 @@ function Tasks() {
     return new Map(projects.map((p) => [p.id, p.name]));
   }, [projects]);
 
-  const visibleTasks = useMemo(() => {
-    const filtered =
+  const overdueCount = useMemo(() => {
+    const base =
       selectedProjectId === "all"
         ? tasks
         : tasks.filter((t) => t.projectId === selectedProjectId);
+    return base.filter((t) => isDateOverdue(t.dueDate, t.status)).length;
+  }, [tasks, selectedProjectId]);
+
+  const visibleTasks = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const filtered = tasks.filter((t) => {
+      if (selectedProjectId !== "all" && t.projectId !== selectedProjectId) return false;
+      if (priorityFilter !== "All" && t.priority !== priorityFilter) return false;
+      if (overdueOnly && !isDateOverdue(t.dueDate, t.status)) return false;
+      if (
+        query &&
+        !t.title.toLowerCase().includes(query) &&
+        !t.description.toLowerCase().includes(query)
+      ) {
+        return false;
+      }
+      return true;
+    });
 
     return [...filtered].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-  }, [tasks, selectedProjectId]);
+  }, [tasks, selectedProjectId, priorityFilter, overdueOnly, searchQuery]);
+
+  const hasLinkedGithubTasks = Object.keys(taskLinks).length > 0;
+  const hasActiveFilters = Boolean(searchQuery.trim()) || priorityFilter !== "All" || overdueOnly;
+
+  async function handleSyncGithubLinks() {
+    setSyncingGithub(true);
+    try {
+      const result = await syncGithubLinkStates();
+      if (result.checkedCount === 0) {
+        showToast("No linked tasks with active project repositories.", "error");
+      } else if (result.mergedTaskIds.length > 0) {
+        showToast(
+          `Synced ${result.checkedCount} link(s) — ${result.mergedTaskIds.length} merged PR(s) ready to mark Done!`,
+          "success"
+        );
+      } else if (result.updatedCount > 0) {
+        showToast(`Updated ${result.updatedCount} GitHub link state(s).`, "success");
+      } else {
+        showToast(`All ${result.checkedCount} GitHub links are up to date.`, "success");
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to sync GitHub link states", "error");
+    } finally {
+      setSyncingGithub(false);
+    }
+  }
 
   async function handleSubmit(data: TaskFormData) {
     try {
@@ -206,6 +267,19 @@ function Tasks() {
           </div>
 
           <div className="flex items-center gap-2">
+            {hasLinkedGithubTasks && (
+              <button
+                type="button"
+                onClick={() => void handleSyncGithubLinks()}
+                disabled={syncingGithub}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-signal/30 bg-signal/10 px-3 py-1.5 text-xs sm:text-sm font-medium text-signal hover:bg-signal/20 transition-colors disabled:opacity-50"
+                title="Refresh linked GitHub issue & PR states"
+              >
+                <GitPullRequest size={14} className={syncingGithub ? "animate-pulse" : ""} />
+                <span className="hidden sm:inline">{syncingGithub ? "Syncing..." : "Sync PRs"}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void refreshTasks()}
@@ -230,6 +304,61 @@ function Tasks() {
               </button>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Search, Priority & Overdue Filter Bar */}
+      <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter tasks by title or description..."
+            className="w-full pl-9 pr-3 py-1.5 sm:py-2 text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark-raised text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-ember focus:ring-2 focus:ring-ember/20 transition-colors"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            aria-label="Filter tasks by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as PriorityFilter)}
+            className="px-2.5 py-1.5 sm:py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark-raised text-slate-800 dark:text-slate-200 outline-none focus:border-ember cursor-pointer"
+          >
+            <option value="All">All Priorities</option>
+            <option value="High">High Priority</option>
+            <option value="Medium">Medium Priority</option>
+            <option value="Low">Low Priority</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setOverdueOnly((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-semibold transition-colors ${
+              overdueOnly
+                ? "border-danger/40 bg-danger/10 text-danger"
+                : "border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 hover:border-danger/30"
+            }`}
+          >
+            <AlertCircle size={13} />
+            <span>Overdue ({overdueCount})</span>
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setPriorityFilter("All");
+                setOverdueOnly(false);
+              }}
+              className="text-xs font-semibold text-ember hover:underline px-1.5"
+            >
+              Clear
+            </button>
+          )}
         </div>
       </div>
 
@@ -263,6 +392,7 @@ function Tasks() {
             setOpen(true);
           }}
           onDelete={handleDeleteTask}
+          onMarkCompleted={(task) => handleStatusChange(task, "Completed")}
         />
       ) : (
         <CalendarView

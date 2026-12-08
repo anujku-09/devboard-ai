@@ -9,9 +9,10 @@ interface TaskListProps {
   isTaskReadOnly?: (task: Task) => boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => Promise<void>;
+  onMarkCompleted?: (task: Task) => Promise<void>;
 }
 
-function TaskList({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete }: TaskListProps) {
+function TaskList({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onMarkCompleted }: TaskListProps) {
   if (tasks.length === 0) {
     return (
       <motion.div
@@ -53,6 +54,7 @@ function TaskList({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete }: Task
               readOnly={isTaskReadOnly?.(task)}
               onEdit={onEdit}
               onDelete={onDelete}
+              onMarkCompleted={onMarkCompleted}
             />
           </motion.div>
         ))}

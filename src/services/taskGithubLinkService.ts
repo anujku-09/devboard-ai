@@ -106,6 +106,21 @@ export async function linkTaskToGithub(
     return mapLink(data as TaskGithubLinkRow);
 }
 
+export async function updateTaskGithubLinkState(
+    taskId: string,
+    state: string
+): Promise<TaskGithubLink> {
+    const { data, error } = await supabase
+        .from("task_github_links")
+        .update({ state })
+        .eq("task_id", taskId)
+        .select()
+        .single();
+
+    if (error) throw error;
+    return mapLink(data as TaskGithubLinkRow);
+}
+
 export async function unlinkTaskFromGithub(taskId: string): Promise<void> {
     const { error } = await supabase
         .from("task_github_links")

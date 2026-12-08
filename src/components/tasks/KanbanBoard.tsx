@@ -1,6 +1,24 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CircleDot, GitPullRequest, Link2, Unlink, Edit2, Trash2, ArrowRight, ArrowLeft, CheckCircle2, Clock, ListTodo, ChevronDown, ChevronUp, Folder, Calendar } from "lucide-react";
+import {
+    CircleDot,
+    GitPullRequest,
+    Link2,
+    Unlink,
+    Edit2,
+    Trash2,
+    ArrowRight,
+    ArrowLeft,
+    CheckCircle2,
+    Clock,
+    ListTodo,
+    ChevronDown,
+    ChevronUp,
+    Folder,
+    Calendar,
+    GripVertical,
+    AlertTriangle,
+} from "lucide-react";
 import type { Task } from "../../types/task";
 import TaskGithubLinkModal from "./TaskGithubLinkModal";
 import { useTasks } from "../../hooks/useTasks";
@@ -14,6 +32,8 @@ interface KanbanBoardProps {
     onDelete: (task: Task) => Promise<void>;
     onStatusChange: (task: Task, newStatus: Task["status"]) => Promise<void>;
 }
+
+const WIP_LIMIT = 4;
 
 const statusColumns: Array<{
     status: Task["status"];
@@ -51,6 +71,13 @@ const priorityStyles: Record<Task["priority"], string> = {
     High: "bg-danger/10 text-danger border-danger/20",
 };
 
+const githubStateStyles: Record<string, string> = {
+    open: "bg-signal/15 text-signal",
+    merged: "bg-purple-500/15 text-purple-400",
+    closed: "bg-danger/15 text-danger",
+    draft: "bg-slate-500/15 text-slate-400",
+};
+
 function CollapsibleTaskDescription({ description }: { description: string }) {
     const [expanded, setExpanded] = useState(false);
     const isLong = description.length > 45;
@@ -84,6 +111,9 @@ function KanbanCard({
     task,
     projectName,
     readOnly = false,
+    isDragging = false,
+    onDragStart,
+    onDragEnd,
     onEdit,
     onDelete,
     onStatusChange,
@@ -91,6 +121,9 @@ function KanbanCard({
     task: Task;
     projectName?: string;
     readOnly?: boolean;
+    isDragging?: boolean;
+    onDragStart?: (task: Task, event: React.DragEvent<HTMLDivElement>) => void;
+    onDragEnd?: () => void;
     onEdit: (task: Task) => void;
     onDelete: (task: Task) => Promise<void>;
     onStatusChange: (task: Task, newStatus: Task["status"]) => Promise<void>;
@@ -112,28 +145,43 @@ function KanbanCard({
 
     const nextStatus = task.status === "Todo" ? "In Progress" : task.status === "In Progress" ? "Completed" : null;
     const prevStatus = task.status === "Completed" ? "In Progress" : task.status === "In Progress" ? "Todo" : null;
+    const showMergeCompletePrompt =
+        !readOnly &&
+        link?.linkType === "pull_request" &&
+        link.state.toLowerCase() === "merged" &&
+        task.status !== "Completed";
 
     return (
         <motion.div
             layout
             initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
+            animate={{ opacity: isDragging ? 0.45 : 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.2 }}
-            className="glass-card p-3.5 sm:p-4 space-y-2.5 w-full max-w-full overflow-hidden"
+            draggable={!readOnly && !isUpdating}
+            onDragStartCapture={(e) => onDragStart?.(task, e)}
+            onDragEndCapture={onDragEnd}
+            className={`glass-card p-3.5 sm:p-4 space-y-2.5 w-full max-w-full overflow-hidden ${
+                !readOnly ? "cursor-grab active:cursor-grabbing" : ""
+            }`}
         >
             <div className="flex items-center justify-between gap-1.5 min-w-0">
                 {projectName && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 text-[10px] font-semibold border border-slate-200/60 dark:border-white/10 w-fit">
                         <Folder size={10} className="text-ember shrink-0" />
-                        <span className="truncate max-w-[140px]">{projectName}</span>
+                        <span className="truncate max-w-[130px]">{projectName}</span>
                     </span>
                 )}
-                {overdue && (
-                    <span className="px-1.5 py-0.2 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold shrink-0 ml-auto">
-                        Overdue
-                    </span>
-                )}
+                <div className="flex items-center gap-1.5 ml-auto shrink-0">
+                    {overdue && (
+                        <span className="px-1.5 py-0.2 rounded bg-danger/10 text-danger border border-danger/20 text-[10px] font-semibold">
+                            Overdue
+                        </span>
+                    )}
+                    {!readOnly && (
+                        <GripVertical size={13} className="hidden md:inline text-slate-300 dark:text-slate-600" />
+                    )}
+                </div>
             </div>
 
             <div className="flex items-start justify-between gap-2 min-w-0">
@@ -160,37 +208,61 @@ function KanbanCard({
                 </div>
             )}
 
-            {/* GitHub Link Badge */}
-            <div className="min-w-0">
+            {/* GitHub Link Badge & Live State */}
+            <div className="min-w-0 space-y-1.5">
                 {link ? (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2 text-xs min-w-0">
-                        <a
-                            href={link.htmlUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-1.5 min-w-0 font-medium text-slate-700 dark:text-slate-200 hover:text-ember transition-colors truncate"
-                        >
-                            {link.linkType === "issue" ? (
-                                <CircleDot size={13} className="shrink-0 text-signal" />
-                            ) : (
-                                <GitPullRequest size={13} className="shrink-0 text-signal" />
-                            )}
-                            <span className="truncate text-xs">
-                                #{link.number} {link.title}
-                            </span>
-                        </a>
+                    <>
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2 text-xs min-w-0">
+                            <a
+                                href={link.htmlUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1.5 min-w-0 font-medium text-slate-700 dark:text-slate-200 hover:text-ember transition-colors truncate"
+                            >
+                                {link.linkType === "issue" ? (
+                                    <CircleDot size={13} className="shrink-0 text-signal" />
+                                ) : (
+                                    <GitPullRequest size={13} className="shrink-0 text-signal" />
+                                )}
+                                <span className="truncate text-xs">
+                                    #{link.number} {link.title}
+                                </span>
+                            </a>
 
-                        {!readOnly && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <span
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                        githubStateStyles[link.state.toLowerCase()] ?? "bg-slate-500/15 text-slate-400"
+                                    }`}
+                                >
+                                    {link.state}
+                                </span>
+
+                                {!readOnly && (
+                                    <button
+                                        type="button"
+                                        onClick={() => void unlinkTaskFromGithub(task.id)}
+                                        className="p-1 text-slate-400 hover:text-danger rounded"
+                                        title="Unlink"
+                                    >
+                                        <Unlink size={13} />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {showMergeCompletePrompt && (
                             <button
                                 type="button"
-                                onClick={() => void unlinkTaskFromGithub(task.id)}
-                                className="shrink-0 p-1 text-slate-400 hover:text-danger rounded"
-                                title="Unlink"
+                                disabled={isUpdating}
+                                onClick={() => void handleStatusShift("Completed")}
+                                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 text-[11px] font-semibold transition-colors disabled:opacity-50"
                             >
-                                <Unlink size={13} />
+                                <CheckCircle2 size={12} />
+                                <span>PR Merged · Mark Task Done</span>
                             </button>
                         )}
-                    </div>
+                    </>
                 ) : !readOnly ? (
                     <button
                         type="button"
@@ -273,6 +345,44 @@ function KanbanCard({
 function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onStatusChange }: KanbanBoardProps) {
     const [mobileActiveStatus, setMobileActiveStatus] = useState<Task["status"]>("Todo");
     const [showAllMobileTasks, setShowAllMobileTasks] = useState(false);
+    const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+    const [dragOverStatus, setDragOverStatus] = useState<Task["status"] | null>(null);
+
+    function handleDragStart(task: Task, event: React.DragEvent<HTMLDivElement>) {
+        if (isTaskReadOnly?.(task)) {
+            event.preventDefault();
+            return;
+        }
+        setDraggedTaskId(task.id);
+        event.dataTransfer.setData("text/plain", task.id);
+        event.dataTransfer.effectAllowed = "move";
+    }
+
+    function handleDragEnd() {
+        setDraggedTaskId(null);
+        setDragOverStatus(null);
+    }
+
+    function handleDragOverColumn(status: Task["status"], event: React.DragEvent<HTMLDivElement>) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        if (dragOverStatus !== status) {
+            setDragOverStatus(status);
+        }
+    }
+
+    async function handleDropColumn(targetStatus: Task["status"], event: React.DragEvent<HTMLDivElement>) {
+        event.preventDefault();
+        const taskId = event.dataTransfer.getData("text/plain") || draggedTaskId;
+        setDraggedTaskId(null);
+        setDragOverStatus(null);
+
+        if (!taskId) return;
+        const task = tasks.find((t) => t.id === taskId);
+        if (!task || task.status === targetStatus || isTaskReadOnly?.(task)) return;
+
+        await onStatusChange(task, targetStatus);
+    }
 
     return (
         <div className="w-full max-w-full space-y-4">
@@ -360,34 +470,57 @@ function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onS
                 })()}
             </div>
 
-            {/* Desktop 3-Column Grid View */}
+            {/* Desktop 3-Column Grid View with Drag-and-Drop */}
             <div className="hidden md:grid md:grid-cols-3 gap-6 items-start">
                 {statusColumns.map((col) => {
                     const columnTasks = tasks.filter((t) => t.status === col.status);
                     const Icon = col.icon;
+                    const isDropTarget = dragOverStatus === col.status;
+                    const isWipExceeded = col.status === "In Progress" && columnTasks.length > WIP_LIMIT;
 
                     return (
-                        <div key={col.status} className="space-y-4">
+                        <div
+                            key={col.status}
+                            onDragOver={(e) => handleDragOverColumn(col.status, e)}
+                            onDragLeave={() => {
+                                if (dragOverStatus === col.status) setDragOverStatus(null);
+                            }}
+                            onDrop={(e) => void handleDropColumn(col.status, e)}
+                            className={`space-y-4 rounded-2xl p-2 -m-2 transition-all ${
+                                isDropTarget ? "ring-2 ring-ember/60 bg-ember/5" : ""
+                            }`}
+                        >
                             {/* Column Header */}
                             <div
                                 className={`flex items-center justify-between rounded-xl border p-3 bg-white/60 dark:bg-surface-dark/60 backdrop-blur-md ${col.border}`}
                             >
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
                                     <span className={`p-1.5 rounded-lg ${col.accent}`}>
                                         <Icon size={16} />
                                     </span>
-                                    <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
+                                    <h3 className="font-semibold text-slate-900 dark:text-white text-sm truncate">
                                         {col.title}
                                     </h3>
                                 </div>
 
-                                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200">
-                                    {columnTasks.length}
-                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    {isWipExceeded && (
+                                        <span
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30"
+                                            title={`More than ${WIP_LIMIT} tasks in progress increases context switching`}
+                                        >
+                                            <AlertTriangle size={10} />
+                                            <span>WIP</span>
+                                        </span>
+                                    )}
+                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200">
+                                        {columnTasks.length}
+                                    </span>
+                                </div>
                             </div>
 
                             {/* Column Cards */}
-                            <div className="space-y-3 min-h-250">
+                            <div className="space-y-3 min-h-[260px]">
                                 <AnimatePresence mode="popLayout">
                                     {columnTasks.length === 0 ? (
                                         <motion.div
@@ -395,7 +528,9 @@ function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onS
                                             animate={{ opacity: 1 }}
                                             className="rounded-xl border border-dashed border-slate-300 dark:border-white/10 p-6 text-center text-xs text-slate-400"
                                         >
-                                            No tasks in {col.title.toLowerCase()}
+                                            {isDropTarget
+                                                ? `Drop here to move to ${col.title}`
+                                                : `No tasks in ${col.title.toLowerCase()}`}
                                         </motion.div>
                                     ) : (
                                         columnTasks.map((task) => (
@@ -404,6 +539,9 @@ function KanbanBoard({ tasks, projectsMap, isTaskReadOnly, onEdit, onDelete, onS
                                                 task={task}
                                                 projectName={projectsMap?.get(task.projectId)}
                                                 readOnly={isTaskReadOnly?.(task)}
+                                                isDragging={draggedTaskId === task.id}
+                                                onDragStart={handleDragStart}
+                                                onDragEnd={handleDragEnd}
                                                 onEdit={onEdit}
                                                 onDelete={onDelete}
                                                 onStatusChange={onStatusChange}

@@ -27,12 +27,12 @@
   - Invite team members by email address and assign permission roles (`Admin`, `Contributor`, `Viewer`).
   - Displays overlapping avatar stack badges (`[A] [B] + Team`) and modal management wrappers using React `createPortal`.
 
-- 🐙 **GitHub Repository Integration**:
+- 🐙 **GitHub Repository Integration & PR Sync**:
   - Central **Repository Hub** (`/repositories`) with 1-click repository picker.
-  - View real-time commit logs, branch activity, and pull request tracking per connected project.
+  - Live **7-day commit cadence chart**, open/merged PR counts, branch activity, and 1-click **Sync PRs** to detect merged pull requests on linked Kanban tasks.
 
-- 🎯 **Responsive Kanban Task Board**:
-  - Status columns (`Todo`, `In Progress`, `Completed`), 4-task initial view limits, single-column mobile tabs, and inline description toggles.
+- 🎯 **Interactive Kanban Board & Task Filters**:
+  - HTML5 Drag-and-Drop across columns (`Todo`, `In Progress`, `Completed`), WIP limit warnings, search/priority/overdue filters, and 1-click **Markdown Sprint Report** export.
 
 - 🔐 **Supabase Auth & Database Security**:
   - Secure email/password authentication, password recovery flows, and Row-Level Security (RLS) data isolation.

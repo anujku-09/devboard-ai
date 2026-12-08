@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Activity, ArrowLeft, ClipboardList, ExternalLink, GitBranch, GitCommit, HeartPulse, Lock, Sparkles, Unlink, ChevronDown, ChevronUp } from "lucide-react";
+import { Activity, ArrowLeft, ClipboardList, ExternalLink, GitBranch, GitCommit, HeartPulse, Lock, Sparkles, Unlink, ChevronDown, ChevronUp, FileText, Check } from "lucide-react";
 
 import ProgressBar from "../dashboard/ProgressBar";
 import RepositoryPickerModal from "./RepositoryPickerModal";
@@ -10,10 +10,12 @@ import AiTaskSuggestionModal from "./AiTaskSuggestionModal";
 import ProjectHealthModal from "./ProjectHealthModal";
 import CollaboratorAvatarStack from "./CollaboratorAvatarStack";
 import { getProjectById, updateProjectProgress } from "../../services/projectService";
-import { invalidateAiCache } from "../../services/aiService";
+import { getCachedAiResponse, invalidateAiCache } from "../../services/aiService";
 import { useTasks } from "../../hooks/useTasks";
+import { useToast } from "../../hooks/useToast";
 import { useRepositoryConnection } from "../../hooks/useRepositoryConnection";
 import { useProjectRole } from "../../hooks/useProjectRole";
+import type { AiProjectHealth } from "../../types/ai";
 import type { Project } from "../../types/project";
 import type { Task } from "../../types/task";
 
@@ -89,6 +91,7 @@ function ProjectTaskRow({ task }: { task: Task }) {
 
 function ProjectDetails() {
   const { projectId } = useParams();
+  const { showToast } = useToast();
   const { tasks: allTasks, taskLinks, loading: tasksLoading } = useTasks();
   const [project, setProject] = useState<Project | null>(null);
   const [projectLoading, setProjectLoading] = useState(true);
@@ -97,6 +100,7 @@ function ProjectDetails() {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
   const [healthModalOpen, setHealthModalOpen] = useState(false);
+  const [copiedReport, setCopiedReport] = useState(false);
 
   const [showAllProjectTasks, setShowAllProjectTasks] = useState(false);
 
@@ -188,6 +192,57 @@ function ProjectDetails() {
     return items;
   }, [completedTasks, project, tasks, totalTasks]);
 
+  async function handleCopySprintReport() {
+    if (!project) return;
+    const cachedHealth = getCachedAiResponse<AiProjectHealth>(`health_${project.id}`);
+
+    const formatTaskLine = (t: Task) => {
+      const link = taskLinks[t.id];
+      const gh = link ? ` ([${link.linkType === "pull_request" ? "PR" : "Issue"} #${link.number} · ${link.state}](${link.htmlUrl}))` : "";
+      const due = t.dueDate ? ` · Due ${t.dueDate}` : "";
+      return `- **[${t.priority}]** ${t.title}${due}${gh}`;
+    };
+
+    const inProgress = tasks.filter((t) => t.status === "In Progress");
+    const todo = tasks.filter((t) => t.status === "Todo");
+    const done = tasks.filter((t) => t.status === "Completed");
+
+    const lines: string[] = [
+      `# ${project.name} — Sprint Status Report`,
+      `**Status:** ${project.status} | **Progress:** ${taskProgress}% (${completedTasks}/${totalTasks} tasks completed)`,
+      repoConnection ? `**Repository:** [${repoConnection.fullName}](${repoConnection.htmlUrl}) (\`${repoConnection.defaultBranch}\`)` : "**Repository:** Not linked",
+      "",
+    ];
+
+    if (cachedHealth) {
+      lines.push(
+        `## AI Health Diagnostic: ${cachedHealth.healthScore}/100 (${cachedHealth.status})`,
+        cachedHealth.summary,
+        ""
+      );
+    }
+
+    lines.push(
+      `## In Progress (${inProgress.length})`,
+      ...(inProgress.length > 0 ? inProgress.map(formatTaskLine) : ["- None"]),
+      "",
+      `## To Do (${todo.length})`,
+      ...(todo.length > 0 ? todo.map(formatTaskLine) : ["- None"]),
+      "",
+      `## Completed (${done.length})`,
+      ...(done.length > 0 ? done.map(formatTaskLine) : ["- None"])
+    );
+
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopiedReport(true);
+      showToast("Markdown sprint report copied to clipboard", "success");
+      setTimeout(() => setCopiedReport(false), 2000);
+    } catch {
+      showToast("Clipboard permission denied", "error");
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -274,6 +329,16 @@ function ProjectDetails() {
               {projectRole ?? "Viewer"} (Read-Only)
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => void handleCopySprintReport()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised text-slate-700 dark:text-slate-200 hover:border-ember/40 hover:text-ember text-xs font-medium transition-colors shrink-0"
+            title="Copy formatted Markdown status report to clipboard"
+          >
+            {copiedReport ? <Check size={14} className="text-signal" /> : <FileText size={14} />}
+            <span>{copiedReport ? "Copied!" : "Copy Report"}</span>
+          </button>
 
           <CollaboratorAvatarStack project={project} />
         </div>

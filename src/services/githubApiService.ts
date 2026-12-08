@@ -157,10 +157,12 @@ export async function listUserRepositories(): Promise<GithubRepo[]> {
 export async function listCommits(
     owner: string,
     repo: string,
-    branch: string
+    branch: string,
+    forceRefresh: boolean = false
 ): Promise<GithubCommit[]> {
     const commits = await githubRequest<GithubApiCommit[]>(
-        `/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`
+        `/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`,
+        forceRefresh
     );
 
     return commits.map(mapCommit);
@@ -205,10 +207,12 @@ function mapPullRequest(pr: GithubApiPullRequest): GithubPullRequest {
 
 export async function listPullRequests(
     owner: string,
-    repo: string
+    repo: string,
+    forceRefresh: boolean = false
 ): Promise<GithubPullRequest[]> {
     const pulls = await githubRequest<GithubApiPullRequest[]>(
-        `/repos/${owner}/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=20`
+        `/repos/${owner}/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=20`,
+        forceRefresh
     );
 
     return pulls.map(mapPullRequest);
@@ -257,10 +261,12 @@ function mapIssue(issue: GithubApiIssue): GithubIssue {
 
 export async function listIssues(
     owner: string,
-    repo: string
+    repo: string,
+    forceRefresh: boolean = false
 ): Promise<GithubIssue[]> {
     const issues = await githubRequest<GithubApiIssue[]>(
-        `/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=desc&per_page=20`
+        `/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=desc&per_page=20`,
+        forceRefresh
     );
 
     // GitHub returns pull requests in the /issues endpoint; filter them out

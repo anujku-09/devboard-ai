@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { CircleDot, GitPullRequest, Link2, Unlink, Folder, Calendar } from "lucide-react";
+import { CircleDot, GitPullRequest, Link2, Unlink, Folder, Calendar, CheckCircle2 } from "lucide-react";
 import type { Task } from "../../types/task";
 import TaskGithubLinkModal from "./TaskGithubLinkModal";
 import { useTasks } from "../../hooks/useTasks";
@@ -12,7 +12,15 @@ interface TaskCardProps {
   readOnly?: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => Promise<void>;
+  onMarkCompleted?: (task: Task) => Promise<void>;
 }
+
+const githubStateStyles: Record<string, string> = {
+  open: "bg-signal/15 text-signal",
+  merged: "bg-purple-500/15 text-purple-400",
+  closed: "bg-danger/15 text-danger",
+  draft: "bg-slate-500/15 text-slate-400",
+};
 
 const statusStyles: Record<Task["status"], string> = {
   Todo: "bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/20",
@@ -55,14 +63,21 @@ function CollapsibleTaskDescription({ description }: { description: string }) {
   );
 }
 
-function TaskCard({ task, projectName, readOnly = false, onEdit, onDelete }: TaskCardProps) {
+function TaskCard({ task, projectName, readOnly = false, onEdit, onDelete, onMarkCompleted }: TaskCardProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isMarkingDone, setIsMarkingDone] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const { taskLinks, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
   const link = taskLinks[task.id] ?? null;
 
   const overdue = isDateOverdue(task.dueDate, task.status);
+  const showMergeCompletePrompt =
+    !readOnly &&
+    onMarkCompleted &&
+    link?.linkType === "pull_request" &&
+    link.state.toLowerCase() === "merged" &&
+    task.status !== "Completed";
 
   async function handleConfirmDelete() {
     setIsDeleting(true);
@@ -128,36 +143,67 @@ function TaskCard({ task, projectName, readOnly = false, onEdit, onDelete }: Tas
         </div>
       </div>
 
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-2">
         {link ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2.5 text-xs min-w-0">
-            <a
-              href={link.htmlUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 min-w-0 font-medium text-slate-700 dark:text-slate-200 hover:text-ember transition-colors truncate"
-            >
-              {link.linkType === "issue" ? (
-                <CircleDot size={13} className="shrink-0 text-signal" />
-              ) : (
-                <GitPullRequest size={13} className="shrink-0 text-signal" />
-              )}
-              <span className="truncate text-xs">
-                #{link.number} {link.title}
-              </span>
-            </a>
+          <>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-surface-dark-raised p-2.5 text-xs min-w-0">
+              <a
+                href={link.htmlUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 min-w-0 font-medium text-slate-700 dark:text-slate-200 hover:text-ember transition-colors truncate"
+              >
+                {link.linkType === "issue" ? (
+                  <CircleDot size={13} className="shrink-0 text-signal" />
+                ) : (
+                  <GitPullRequest size={13} className="shrink-0 text-signal" />
+                )}
+                <span className="truncate text-xs">
+                  #{link.number} {link.title}
+                </span>
+              </a>
 
-            {!readOnly && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                    githubStateStyles[link.state.toLowerCase()] ?? "bg-slate-500/15 text-slate-400"
+                  }`}
+                >
+                  {link.state}
+                </span>
+
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => void unlinkTaskFromGithub(task.id)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors"
+                    aria-label="Unlink from GitHub"
+                  >
+                    <Unlink size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showMergeCompletePrompt && (
               <button
                 type="button"
-                onClick={() => void unlinkTaskFromGithub(task.id)}
-                className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-danger hover:bg-danger/10 transition-colors"
-                aria-label="Unlink from GitHub"
+                disabled={isMarkingDone}
+                onClick={async () => {
+                  setIsMarkingDone(true);
+                  try {
+                    await onMarkCompleted(task);
+                  } finally {
+                    setIsMarkingDone(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 text-xs font-semibold transition-colors disabled:opacity-50"
               >
-                <Unlink size={13} />
+                <CheckCircle2 size={13} />
+                <span>PR Merged · Mark Task Done</span>
               </button>
             )}
-          </div>
+          </>
         ) : !readOnly ? (
           <button
             type="button"
