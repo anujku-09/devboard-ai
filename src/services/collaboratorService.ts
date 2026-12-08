@@ -175,6 +175,19 @@ export interface ProjectOwnerInfo {
     displayName: string;
 }
 
+export interface ProjectMember {
+    userId: string | null;
+    email: string;
+    displayName: string;
+    role: string;
+}
+
+export interface WorkspaceMemberProfile {
+    userId: string;
+    email: string;
+    displayName: string;
+}
+
 export async function getProjectOwnerInfo(projectId: string): Promise<ProjectOwnerInfo | null> {
     try {
         const { data, error } = await supabase.rpc("get_project_owner_info", {
@@ -193,6 +206,50 @@ export async function getProjectOwnerInfo(projectId: string): Promise<ProjectOwn
         };
     } catch {
         return null;
+    }
+}
+
+export async function getProjectMembers(projectId: string): Promise<ProjectMember[]> {
+    try {
+        const { data, error } = await supabase.rpc("get_project_members", {
+            p_project_id: projectId,
+        });
+
+        if (error || !Array.isArray(data)) {
+            return [];
+        }
+
+        return (data as Array<{ user_id: string | null; email: string; display_name: string; role: string }>).map(
+            (row) => ({
+                userId: row.user_id,
+                email: row.email,
+                displayName: row.display_name,
+                role: row.role,
+            })
+        );
+    } catch {
+        return [];
+    }
+}
+
+export async function getWorkspaceMemberProfiles(): Promise<Record<string, WorkspaceMemberProfile>> {
+    try {
+        const { data, error } = await supabase.rpc("get_workspace_member_profiles");
+        if (error || !Array.isArray(data)) {
+            return {};
+        }
+
+        const map: Record<string, WorkspaceMemberProfile> = {};
+        for (const row of data as Array<{ user_id: string; email: string; display_name: string }>) {
+            map[row.user_id] = {
+                userId: row.user_id,
+                email: row.email,
+                displayName: row.display_name,
+            };
+        }
+        return map;
+    } catch {
+        return {};
     }
 }
 

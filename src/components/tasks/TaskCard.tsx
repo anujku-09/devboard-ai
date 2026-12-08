@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { CircleDot, GitPullRequest, Link2, Unlink, Folder, Calendar, CheckCircle2 } from "lucide-react";
+import { CircleDot, GitPullRequest, Link2, Unlink, Folder, Calendar, CheckCircle2, UserCheck } from "lucide-react";
 import type { Task } from "../../types/task";
 import TaskGithubLinkModal from "./TaskGithubLinkModal";
 import { useTasks } from "../../hooks/useTasks";
@@ -69,8 +69,9 @@ function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onE
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMarkingDone, setIsMarkingDone] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
-  const { taskLinks, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
+  const { taskLinks, memberProfiles, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
   const link = taskLinks[task.id] ?? null;
+  const assignee = task.assigneeId ? memberProfiles[task.assigneeId] : undefined;
 
   const overdue = isDateOverdue(task.dueDate, task.status);
   const showMergeCompletePrompt =
@@ -126,6 +127,12 @@ function TaskCard({ task, projectName, readOnly = false, allowDelete = true, onE
                   Overdue
                 </span>
               )}
+            </div>
+          )}
+          {assignee && (
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ember/10 text-ember border border-ember/20 text-[10px] font-semibold mt-1">
+              <UserCheck size={10} />
+              <span>@{assignee.displayName}</span>
             </div>
           )}
         </div>

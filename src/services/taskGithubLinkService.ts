@@ -1,7 +1,7 @@
 import { supabase } from "../lib/supabase";
 import type { TaskGithubLink, TaskGithubLinkType } from "../types/github";
 
-interface TaskGithubLinkRow {
+export interface TaskGithubLinkRow {
     id: string;
     task_id: string;
     user_id: string;
@@ -20,7 +20,7 @@ interface LinkableItem {
     htmlUrl: string;
 }
 
-function mapLink(row: TaskGithubLinkRow): TaskGithubLink {
+export function mapLink(row: TaskGithubLinkRow): TaskGithubLink {
     return {
         id: row.id,
         taskId: row.task_id,

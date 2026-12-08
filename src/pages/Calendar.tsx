@@ -83,12 +83,18 @@ function Calendar() {
   async function handleSubmit(data: TaskFormData, issueToLink?: GithubIssue | null) {
     try {
       if (selectedTask) {
-        await updateTask({ ...selectedTask, ...data, dueDate: data.dueDate ?? null });
+        await updateTask({
+          ...selectedTask,
+          ...data,
+          dueDate: data.dueDate ?? null,
+          assigneeId: data.assigneeId ?? null,
+        });
         showToast("Task updated", "success");
       } else {
         const created = await createTask({
           projectId: data.projectId,
           userId: user?.id ?? "local-user",
+          assigneeId: data.assigneeId ?? null,
           title: data.title,
           description: data.description ?? "",
           status: data.status,

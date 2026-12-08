@@ -2,10 +2,11 @@ import { supabase } from "../lib/supabase";
 import { reconcileProjectProgress } from "./projectService";
 import type { Task } from "../types/task";
 
-type TaskRow = {
+export type TaskRow = {
   id: string;
   project_id: string;
   user_id: string;
+  assignee_id?: string | null;
   title: string;
   description: string;
   status: "Todo" | "In Progress" | "Completed";
@@ -14,11 +15,12 @@ type TaskRow = {
   created_at: string;
 };
 
-function mapTask(task: TaskRow): Task {
+export function mapTask(task: TaskRow): Task {
   return {
     id: task.id,
     projectId: task.project_id,
     userId: task.user_id,
+    assigneeId: task.assignee_id ?? null,
     title: task.title,
     description: task.description,
     status: task.status,
@@ -74,17 +76,22 @@ export async function createTask(task: Omit<Task, "id" | "createdAt">): Promise<
   if (userError) throw userError;
   if (!user) throw new Error("You must be logged in to create a task.");
 
+  const insertPayload: Record<string, unknown> = {
+    project_id: task.projectId,
+    user_id: user.id,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    due_date: task.dueDate,
+  };
+  if (task.assigneeId !== undefined) {
+    insertPayload.assignee_id = task.assigneeId || null;
+  }
+
   const { data, error } = await supabase
     .from("tasks")
-    .insert({
-      project_id: task.projectId,
-      user_id: user.id,
-      title: task.title,
-      description: task.description,
-      status: task.status,
-      priority: task.priority,
-      due_date: task.dueDate,
-    })
+    .insert(insertPayload)
     .select()
     .single();
 
@@ -108,15 +115,20 @@ export async function updateTask(task: Partial<Omit<Task, "createdAt">> & { id: 
   if (userError) throw userError;
   if (!user) throw new Error("You must be logged in to update a task.");
 
+  const updatePayload: Record<string, unknown> = {
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    due_date: task.dueDate,
+  };
+  if (task.assigneeId !== undefined) {
+    updatePayload.assignee_id = task.assigneeId || null;
+  }
+
   const { data, error } = await supabase
     .from("tasks")
-    .update({
-      title: task.title,
-      description: task.description,
-      status: task.status,
-      priority: task.priority,
-      due_date: task.dueDate,
-    })
+    .update(updatePayload)
     .eq("id", task.id)
     .select()
     .single();

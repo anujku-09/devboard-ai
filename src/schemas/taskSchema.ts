@@ -7,6 +7,7 @@ export const taskSchema = z.object({
   status: z.enum(["Todo", "In Progress", "Completed"]),
   priority: z.enum(["Low", "Medium", "High"]),
   dueDate: z.string().nullable().optional(),
+  assigneeId: z.string().nullable().optional(),
 });
 
 export type TaskFormData =z.infer<typeof taskSchema>;

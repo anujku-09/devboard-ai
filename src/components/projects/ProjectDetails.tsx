@@ -22,6 +22,7 @@ import {
   ListTodo,
   CircleDot,
   GitPullRequest,
+  UserCheck,
 } from "lucide-react";
 
 import ProgressBar from "../dashboard/ProgressBar";
@@ -73,11 +74,13 @@ const priorityDot: Record<Task["priority"], string> = {
 function ProjectTaskRow({
   task,
   githubLink,
+  assigneeName,
   canMutate,
   onCycleStatus,
 }: {
   task: Task;
   githubLink?: TaskGithubLink;
+  assigneeName?: string;
   canMutate: boolean;
   onCycleStatus: (task: Task) => Promise<void>;
 }) {
@@ -127,6 +130,12 @@ function ProjectTaskRow({
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          {assigneeName && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ember/10 text-ember border border-ember/20">
+              <UserCheck size={10} />
+              <span>@{assigneeName}</span>
+            </span>
+          )}
           {githubLink && (
             <a
               href={githubLink.htmlUrl}
@@ -198,7 +207,7 @@ function ProjectDetails() {
   const { projectId } = useParams();
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { tasks: allTasks, taskLinks, loading: tasksLoading, createTask, updateTask, linkTaskToGithub } = useTasks();
+  const { tasks: allTasks, taskLinks, memberProfiles, loading: tasksLoading, createTask, updateTask, linkTaskToGithub } = useTasks();
   const [project, setProject] = useState<Project | null>(null);
   const [projectLoading, setProjectLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -406,6 +415,7 @@ function ProjectDetails() {
       const created = await createTask({
         projectId: data.projectId,
         userId: user?.id ?? "local-user",
+        assigneeId: data.assigneeId ?? null,
         title: data.title,
         description: data.description ?? "",
         status: data.status,
@@ -678,6 +688,7 @@ function ProjectDetails() {
                     key={task.id}
                     task={task}
                     githubLink={taskLinks[task.id]}
+                    assigneeName={task.assigneeId ? memberProfiles[task.assigneeId]?.displayName : undefined}
                     canMutate={canMutateTasks}
                     onCycleStatus={handleCycleTaskStatus}
                   />

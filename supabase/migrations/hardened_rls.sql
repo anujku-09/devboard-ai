@@ -520,3 +520,270 @@ create trigger trg_sync_project_progress
     after insert or update of status or delete on public.tasks
     for each row
     execute function public.sync_project_progress_from_tasks();
+
+-- -----------------------------------------------------------------------------
+-- 12. Task Assignment (assignee_id) & Verified Member Directory RPCs
+-- -----------------------------------------------------------------------------
+
+alter table public.tasks
+    add column if not exists assignee_id uuid references auth.users(id) on delete set null;
+
+create index if not exists tasks_assignee_id_idx
+    on public.tasks (assignee_id);
+
+create or replace function public.get_project_members(p_project_id uuid)
+returns table (
+    user_id uuid,
+    email text,
+    display_name text,
+    role text
+)
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+    with authorized as (
+        select public.has_project_role(p_project_id, array['Owner', 'Admin', 'Contributor', 'Viewer']) as allowed
+    )
+    select
+        u.id as user_id,
+        u.email::text as email,
+        coalesce(
+            nullif(trim(u.raw_user_meta_data ->> 'username'), ''),
+            split_part(u.email::text, '@', 1)
+        ) as display_name,
+        'Owner'::text as role
+    from public.projects p
+    join auth.users u on u.id = p.user_id
+    cross join authorized a
+    where a.allowed
+      and p.id = p_project_id
+
+    union all
+
+    select
+        u.id as user_id,
+        pc.email::text as email,
+        coalesce(
+            nullif(trim(u.raw_user_meta_data ->> 'username'), ''),
+            split_part(pc.email::text, '@', 1)
+        ) as display_name,
+        pc.role::text as role
+    from public.project_collaborators pc
+    left join auth.users u on lower(u.email::text) = lower(pc.email)
+    cross join authorized a
+    where a.allowed
+      and pc.project_id = p_project_id
+      and not exists (
+          select 1
+          from public.projects p2
+          where p2.id = p_project_id
+            and u.id is not null
+            and p2.user_id = u.id
+      );
+$$;
+
+create or replace function public.get_workspace_member_profiles()
+returns table (
+    user_id uuid,
+    email text,
+    display_name text
+)
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+    with accessible_projects as (
+        select p.id, p.user_id
+        from public.projects p
+        where auth.uid() is not null
+          and public.has_project_role(p.id, array['Owner', 'Admin', 'Contributor', 'Viewer'])
+    ),
+    member_users as (
+        select ap.user_id as uid from accessible_projects ap
+        union
+        select u.id as uid
+        from accessible_projects ap
+        join public.project_collaborators pc on pc.project_id = ap.id
+        join auth.users u on lower(u.email::text) = lower(pc.email)
+    )
+    select
+        u.id as user_id,
+        u.email::text as email,
+        coalesce(
+            nullif(trim(u.raw_user_meta_data ->> 'username'), ''),
+            split_part(u.email::text, '@', 1)
+        ) as display_name
+    from member_users m
+    join auth.users u on u.id = m.uid
+    where u.email is not null;
+$$;
+
+revoke all on function public.get_project_members(uuid) from public;
+revoke all on function public.get_workspace_member_profiles() from public;
+grant execute on function public.get_project_members(uuid) to authenticated;
+grant execute on function public.get_workspace_member_profiles() to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 13. Persistent Multi-User Notifications + Automatic Event Triggers
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.notifications (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references auth.users(id) on delete cascade,
+    title text not null,
+    message text not null,
+    type text not null default 'info' check (type in ('info', 'success', 'warning', 'ai')),
+    link_path text,
+    read boolean not null default false,
+    created_at timestamptz not null default now()
+);
+
+create index if not exists notifications_user_created_idx
+    on public.notifications (user_id, created_at desc);
+
+revoke all on public.notifications from anon;
+grant select, insert, update, delete on public.notifications to authenticated;
+alter table public.notifications enable row level security;
+
+drop policy if exists "notifications_select_policy" on public.notifications;
+drop policy if exists "notifications_insert_policy" on public.notifications;
+drop policy if exists "notifications_update_policy" on public.notifications;
+drop policy if exists "notifications_delete_policy" on public.notifications;
+
+create policy "notifications_select_policy"
+    on public.notifications for select
+    to authenticated
+    using (auth.uid() = user_id);
+
+create policy "notifications_insert_policy"
+    on public.notifications for insert
+    to authenticated
+    with check (auth.uid() = user_id);
+
+create policy "notifications_update_policy"
+    on public.notifications for update
+    to authenticated
+    using (auth.uid() = user_id)
+    with check (auth.uid() = user_id);
+
+create policy "notifications_delete_policy"
+    on public.notifications for delete
+    to authenticated
+    using (auth.uid() = user_id);
+
+create or replace function public.notify_on_task_assignment()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_project_name text;
+begin
+    if new.assignee_id is null then
+        return null;
+    end if;
+
+    if tg_op = 'UPDATE' and old.assignee_id is not distinct from new.assignee_id then
+        return null;
+    end if;
+
+    if auth.uid() is not null and new.assignee_id = auth.uid() then
+        return null;
+    end if;
+
+    select name into v_project_name
+    from public.projects
+    where id = new.project_id;
+
+    insert into public.notifications (user_id, title, message, type, link_path)
+    values (
+        new.assignee_id,
+        'Task Assigned',
+        '"' || left(new.title, 80) || '" in ' || coalesce(v_project_name, 'a project') || ' was assigned to you.',
+        'info',
+        '/tasks'
+    );
+
+    return null;
+end;
+$$;
+
+drop trigger if exists trg_notify_task_assigned on public.tasks;
+create trigger trg_notify_task_assigned
+    after insert or update of assignee_id on public.tasks
+    for each row
+    execute function public.notify_on_task_assignment();
+
+create or replace function public.notify_on_collaborator_invited()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+    v_target_user_id uuid;
+    v_project_name text;
+begin
+    select u.id into v_target_user_id
+    from auth.users u
+    where lower(u.email::text) = lower(new.email)
+    limit 1;
+
+    if v_target_user_id is null then
+        return null;
+    end if;
+
+    if auth.uid() is not null and v_target_user_id = auth.uid() then
+        return null;
+    end if;
+
+    select name into v_project_name
+    from public.projects
+    where id = new.project_id;
+
+    insert into public.notifications (user_id, title, message, type, link_path)
+    values (
+        v_target_user_id,
+        'Added to Project Team',
+        'You were added as ' || new.role || ' on ' || coalesce(v_project_name, 'a project') || '.',
+        'success',
+        '/projects/' || new.project_id::text
+    );
+
+    return null;
+end;
+$$;
+
+drop trigger if exists trg_notify_collaborator_invited on public.project_collaborators;
+create trigger trg_notify_collaborator_invited
+    after insert on public.project_collaborators
+    for each row
+    execute function public.notify_on_collaborator_invited();
+
+-- -----------------------------------------------------------------------------
+-- 14. Enable Supabase Realtime Live Workspace Sync
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+    tbl text;
+begin
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+        foreach tbl in array array['projects', 'tasks', 'task_github_links', 'notifications']
+        loop
+            if not exists (
+                select 1
+                from pg_publication_tables
+                where pubname = 'supabase_realtime'
+                  and schemaname = 'public'
+                  and tablename = tbl
+            ) then
+                execute format('alter publication supabase_realtime add table public.%I;', tbl);
+            end if;
+        end loop;
+    end if;
+end $$;

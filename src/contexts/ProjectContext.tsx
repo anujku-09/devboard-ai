@@ -1,12 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { supabase } from "../lib/supabase";
 import type { Project } from "../types/project";
 import {
   getProjects,
+  mapRow as mapProject,
   createProject as createProjectService,
   updateProject as updateProjectService,
   deleteProject as deleteProjectService,
   type ProjectInput,
+  type ProjectRow,
 } from "../services/projectService";
 
 interface ProjectContextType {
@@ -58,8 +61,72 @@ function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id]);
 
   useEffect(() => {
-    void refreshProjects();
-  }, [refreshProjects]);
+    if (!user?.id) return;
+    let active = true;
+
+    void getProjects()
+      .then((data) => {
+        if (active) {
+          setProjects(data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error(err);
+        const rawMessage = err instanceof Error ? err.message : "Failed to load projects.";
+        if (
+          rawMessage.toLowerCase().includes("does not exist") ||
+          rawMessage.toLowerCase().includes("could not find the table")
+        ) {
+          setError("The \"projects\" table doesn't exist in your Supabase project yet. Run supabase/schema.sql in the Supabase SQL editor, then retry.");
+        } else {
+          setError(rawMessage);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`devboard-projects-realtime-${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "projects" },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            const incoming = mapProject(payload.new as ProjectRow);
+            setProjects((prev) =>
+              prev.some((p) => p.id === incoming.id)
+                ? prev.map((p) => (p.id === incoming.id ? incoming : p))
+                : [incoming, ...prev]
+            );
+          } else if (payload.eventType === "UPDATE") {
+            const incoming = mapProject(payload.new as ProjectRow);
+            setProjects((prev) => prev.map((p) => (p.id === incoming.id ? incoming : p)));
+          } else if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string })?.id;
+            if (deletedId) {
+              setProjects((prev) => prev.filter((p) => p.id !== deletedId));
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   const createProject = useCallback(async (project: ProjectInput): Promise<Project> => {
     const newProject = await createProjectService(project);
@@ -77,19 +144,22 @@ function ProjectProvider({ children }: { children: React.ReactNode }) {
     setProjects((prev) => prev.filter((project) => project.id !== id));
   }, []);
 
+  const userId = user?.id;
+
   const value = useMemo<ProjectContextType>(() => ({
-    projects,
-    loading,
-    error,
+    projects: userId ? projects : [],
+    loading: userId ? loading : false,
+    error: userId ? error : null,
     createProject,
     updateProject,
     deleteProject,
     refreshProjects,
-  }), [projects, loading, error, createProject, updateProject, deleteProject, refreshProjects]);
+  }), [userId, projects, loading, error, createProject, updateProject, deleteProject, refreshProjects]);
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useProjectsContext() {
   const context = useContext(ProjectContext);
   if (!context) {

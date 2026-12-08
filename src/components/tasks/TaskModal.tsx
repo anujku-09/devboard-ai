@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { X, Wand2, GitBranch, Loader2, Sparkles } from "lucide-react";
+import { X, Wand2, GitBranch, Loader2, Sparkles, UserCheck } from "lucide-react";
 import { taskSchema } from "../../schemas/taskSchema";
 import type { TaskFormData } from "../../schemas/taskSchema";
 import { useProjects } from "../../hooks/useProjects";
 import { getRepositoryConnection } from "../../services/repositoryService";
+import { getProjectMembers, type ProjectMember } from "../../services/collaboratorService";
 import { listIssues } from "../../services/githubApiService";
 import { generateTaskMetadata, suggestNextTasksBatch } from "../../services/aiService";
 import type { GithubIssue, RepositoryConnection } from "../../types/github";
@@ -39,6 +40,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
   const [issues, setIssues] = useState<GithubIssue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(false);
   const [selectedIssue, setSelectedIssue] = useState<GithubIssue | null>(null);
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -58,6 +60,7 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
       status: initialValues?.status ?? "Todo",
       priority: initialValues?.priority ?? "Medium",
       dueDate: initialValues?.dueDate ?? null,
+      assigneeId: initialValues?.assigneeId ?? "",
     },
   });
 
@@ -72,9 +75,25 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
       status: initialValues?.status ?? "Todo",
       priority: initialValues?.priority ?? "Medium",
       dueDate: initialValues?.dueDate ?? null,
+      assigneeId: initialValues?.assigneeId ?? "",
     });
     setSelectedIssue(null);
   }, [initialValues, reset]);
+
+  useEffect(() => {
+    if (!selectedProjectId) return;
+    let active = true;
+    void getProjectMembers(selectedProjectId).then((members) => {
+      if (active) setProjectMembers(members);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedProjectId]);
+
+  const assignableMembers = selectedProjectId
+    ? projectMembers.filter((m): m is ProjectMember & { userId: string } => Boolean(m.userId))
+    : [];
 
   // When project changes, check if GitHub repository is linked & fetch open issues
   useEffect(() => {
@@ -204,7 +223,13 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
   }
 
   async function handleFormSubmit(values: TaskFormData) {
-    await onSubmit(values, !isEditMode ? selectedIssue : null);
+    await onSubmit(
+      {
+        ...values,
+        assigneeId: values.assigneeId ? values.assigneeId : null,
+      },
+      !isEditMode ? selectedIssue : null
+    );
     onClose();
   }
 
@@ -367,6 +392,24 @@ function TaskModal({ initialValues, allowedProjectIds, onSubmit, onClose }: Task
               </select>
             </div>
           </div>
+
+          {/* Assignee Selector */}
+          {selectedProjectId && (
+            <div>
+              <label className="mb-1 flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300">
+                <UserCheck size={13} className="text-ember" />
+                <span>Assignee</span>
+              </label>
+              <select {...register("assigneeId")} className={inputClasses}>
+                <option value="">Unassigned</option>
+                {assignableMembers.map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.displayName} ({member.role}) — {member.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Due Date + Quick Preset Chips */}
           <div className="space-y-1.5">

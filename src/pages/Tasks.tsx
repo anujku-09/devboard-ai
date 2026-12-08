@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, LayoutGrid, List, Filter, Calendar as CalendarIcon, Search, GitPullRequest, AlertCircle } from "lucide-react";
+import { Plus, RefreshCw, LayoutGrid, List, Filter, Calendar as CalendarIcon, Search, GitPullRequest, AlertCircle, UserCheck } from "lucide-react";
 import TaskList from "../components/tasks/TaskList";
 import KanbanBoard from "../components/tasks/KanbanBoard";
 import CalendarView from "../components/calendar/CalendarView";
@@ -41,6 +41,7 @@ function Tasks() {
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("All");
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [assignedToMeOnly, setAssignedToMeOnly] = useState(false);
   const [syncingGithub, setSyncingGithub] = useState(false);
   const [collabRoles, setCollabRoles] = useState<Record<string, CollaboratorRole>>({});
 
@@ -95,12 +96,24 @@ function Tasks() {
     return base.filter((t) => isDateOverdue(t.dueDate, t.status)).length;
   }, [tasks, selectedProjectId]);
 
+  const userId = user?.id;
+
+  const assignedToMeCount = useMemo(() => {
+    if (!userId) return 0;
+    const base =
+      selectedProjectId === "all"
+        ? tasks
+        : tasks.filter((t) => t.projectId === selectedProjectId);
+    return base.filter((t) => t.assigneeId === userId).length;
+  }, [tasks, selectedProjectId, userId]);
+
   const visibleTasks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const filtered = tasks.filter((t) => {
       if (selectedProjectId !== "all" && t.projectId !== selectedProjectId) return false;
       if (priorityFilter !== "All" && t.priority !== priorityFilter) return false;
       if (overdueOnly && !isDateOverdue(t.dueDate, t.status)) return false;
+      if (assignedToMeOnly && t.assigneeId !== userId) return false;
       if (
         query &&
         !t.title.toLowerCase().includes(query) &&
@@ -114,10 +127,10 @@ function Tasks() {
     return [...filtered].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-  }, [tasks, selectedProjectId, priorityFilter, overdueOnly, searchQuery]);
+  }, [tasks, selectedProjectId, priorityFilter, overdueOnly, assignedToMeOnly, userId, searchQuery]);
 
   const hasLinkedGithubTasks = Object.keys(taskLinks).length > 0;
-  const hasActiveFilters = Boolean(searchQuery.trim()) || priorityFilter !== "All" || overdueOnly;
+  const hasActiveFilters = Boolean(searchQuery.trim()) || priorityFilter !== "All" || overdueOnly || assignedToMeOnly;
 
   async function handleSyncGithubLinks() {
     setSyncingGithub(true);
@@ -145,12 +158,18 @@ function Tasks() {
   async function handleSubmit(data: TaskFormData, issueToLink?: GithubIssue | null) {
     try {
       if (selectedTask) {
-        await updateTask({ ...selectedTask, ...data, dueDate: data.dueDate ?? null });
+        await updateTask({
+          ...selectedTask,
+          ...data,
+          dueDate: data.dueDate ?? null,
+          assigneeId: data.assigneeId ?? null,
+        });
         showToast("Task updated", "success");
       } else {
         const created = await createTask({
           projectId: data.projectId,
           userId: user?.id ?? "local-user",
+          assigneeId: data.assigneeId ?? null,
           title: data.title,
           description: data.description ?? "",
           status: data.status,
@@ -357,6 +376,19 @@ function Tasks() {
 
           <button
             type="button"
+            onClick={() => setAssignedToMeOnly((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-semibold transition-colors ${
+              assignedToMeOnly
+                ? "border-ember/40 bg-ember/10 text-ember"
+                : "border-slate-200 dark:border-white/10 bg-white dark:bg-surface-dark-raised text-slate-600 dark:text-slate-300 hover:border-ember/30"
+            }`}
+          >
+            <UserCheck size={13} />
+            <span>My Tasks ({assignedToMeCount})</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setOverdueOnly((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-semibold transition-colors ${
               overdueOnly
@@ -375,6 +407,7 @@ function Tasks() {
                 setSearchQuery("");
                 setPriorityFilter("All");
                 setOverdueOnly(false);
+                setAssignedToMeOnly(false);
               }}
               className="text-xs font-semibold text-ember hover:underline px-1.5"
             >

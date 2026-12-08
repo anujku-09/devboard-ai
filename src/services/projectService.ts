@@ -4,7 +4,7 @@ import type { Project } from "../types/project";
 
 export type ProjectInput = Omit<Project, "id" | "user_id" | "created_at">;
 
-interface ProjectRow {
+export interface ProjectRow {
     id: string;
     user_id: string;
     name: string;
@@ -14,7 +14,7 @@ interface ProjectRow {
     created_at: string;
 }
 
-function mapRow(row: ProjectRow): Project {
+export function mapRow(row: ProjectRow): Project {
     return {
         id: row.id,
         user_id: row.user_id,

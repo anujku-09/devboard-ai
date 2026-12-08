@@ -4,9 +4,17 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Bell, Sparkles, CheckCircle2, GitBranch, AlertTriangle, Check, Trash2, X, ChevronRight } from "lucide-react";
 import type { WorkspaceNotification } from "../types/notification";
 import { useAuth } from "../hooks/useAuth";
+import { supabase } from "../lib/supabase";
 import {
     getStoredNotifications,
     saveStoredNotifications,
+    fetchUserNotifications,
+    mapDbNotification,
+    markAllNotificationsRead,
+    markNotificationRead,
+    deleteNotificationById,
+    clearAllUserNotifications,
+    type NotificationRow,
 } from "../services/notificationService";
 
 const iconMap = {
@@ -39,18 +47,64 @@ function NotificationPopover() {
 
     const popoverRef = useRef<HTMLDivElement>(null);
 
-    // Listen for new notifications added by background actions
+    // Load persistent DB notifications & subscribe to Realtime + local updates
     useEffect(() => {
+        const userId = user?.id;
+        let active = true;
+
+        if (userId) {
+            void fetchUserNotifications(userId).then((items) => {
+                if (active) {
+                    setOverrideNotifications({ userId, items });
+                }
+            });
+        }
+
         function handleNotificationChange() {
             setOverrideNotifications({
-                userId: user?.id,
-                items: getStoredNotifications(user?.id),
+                userId,
+                items: getStoredNotifications(userId),
             });
         }
 
         window.addEventListener("devboard:notification_change", handleNotificationChange);
+
+        const channel = userId
+            ? supabase
+                .channel(`devboard-notifications-${userId}`)
+                .on(
+                    "postgres_changes",
+                    {
+                        event: "INSERT",
+                        schema: "public",
+                        table: "notifications",
+                        filter: `user_id=eq.${userId}`,
+                    },
+                    (payload) => {
+                        const incoming = mapDbNotification(payload.new as NotificationRow);
+                        setOverrideNotifications((prev) => {
+                            const existing =
+                                prev && prev.userId === userId
+                                    ? prev.items
+                                    : getStoredNotifications(userId);
+                            if (existing.some((n) => n.id === incoming.id)) {
+                                return prev;
+                            }
+                            const next = [incoming, ...existing.filter((n) => !n.id.startsWith("welcome-")).slice(0, 29)];
+                            saveStoredNotifications(userId, next);
+                            return { userId, items: next };
+                        });
+                    }
+                )
+                .subscribe()
+            : null;
+
         return () => {
+            active = false;
             window.removeEventListener("devboard:notification_change", handleNotificationChange);
+            if (channel) {
+                void supabase.removeChannel(channel);
+            }
         };
     }, [user?.id]);
 
@@ -83,17 +137,20 @@ function NotificationPopover() {
         const updated = notifications.map((n) => ({ ...n, read: true }));
         setNotifications(updated);
         saveStoredNotifications(user?.id, updated);
+        void markAllNotificationsRead(user?.id).catch(() => {});
     }
 
     function removeNotification(id: string) {
         const updated = notifications.filter((n) => n.id !== id);
         setNotifications(updated);
         saveStoredNotifications(user?.id, updated);
+        void deleteNotificationById(user?.id, id).catch(() => {});
     }
 
     function clearAll() {
         setNotifications([]);
         saveStoredNotifications(user?.id, []);
+        void clearAllUserNotifications(user?.id).catch(() => {});
     }
 
     function handleItemClick(notif: WorkspaceNotification) {
@@ -102,8 +159,11 @@ function NotificationPopover() {
         );
         setNotifications(updated);
         saveStoredNotifications(user?.id, updated);
+        void markNotificationRead(user?.id, notif.id).catch(() => {});
         setOpen(false);
-        if (notif.type === "ai") {
+        if (notif.linkPath) {
+            navigate(notif.linkPath);
+        } else if (notif.type === "ai") {
             navigate("/dashboard");
         } else if (notif.type === "info") {
             navigate("/repositories");

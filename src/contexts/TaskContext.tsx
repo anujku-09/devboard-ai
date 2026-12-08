@@ -1,17 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { supabase } from "../lib/supabase";
 import {
   getTasks,
+  mapTask,
   createTask as createTaskService,
   updateTask as updateTaskService,
   deleteTask as deleteTaskService,
+  type TaskRow,
 } from "../services/taskService";
 import {
   getTaskGithubLinksForTasks,
+  mapLink as mapTaskGithubLink,
   linkTaskToGithub as linkTaskToGithubService,
   unlinkTaskFromGithub as unlinkTaskFromGithubService,
   updateTaskGithubLinkState,
+  type TaskGithubLinkRow,
 } from "../services/taskGithubLinkService";
+import {
+  getWorkspaceMemberProfiles,
+  type WorkspaceMemberProfile,
+} from "../services/collaboratorService";
 import { getAllRepositoryConnections } from "../services/repositoryService";
 import { listIssues, listPullRequests } from "../services/githubApiService";
 import type { Task } from "../types/task";
@@ -35,6 +44,7 @@ export interface GithubSyncResult {
 interface TaskContextType {
   tasks: Task[];
   taskLinks: Record<string, TaskGithubLink>;
+  memberProfiles: Record<string, WorkspaceMemberProfile>;
   loading: boolean;
   error: string | null;
   refreshTasks: () => Promise<void>;
@@ -52,6 +62,7 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskLinks, setTaskLinks] = useState<Record<string, TaskGithubLink>>({});
+  const [memberProfiles, setMemberProfiles] = useState<Record<string, WorkspaceMemberProfile>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +70,7 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
     if (!user?.id) {
       setTasks([]);
       setTaskLinks({});
+      setMemberProfiles({});
       setError(null);
       setLoading(false);
       return;
@@ -68,8 +80,12 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
     setError(null);
 
     try {
-      const data = await getTasks();
+      const [data, profiles] = await Promise.all([
+        getTasks(),
+        getWorkspaceMemberProfiles().catch(() => ({})),
+      ]);
       setTasks(data);
+      setMemberProfiles(profiles);
 
       const ids = data.map((t) => t.id);
       if (ids.length > 0) {
@@ -86,8 +102,101 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id]);
 
   useEffect(() => {
-    void refreshTasks();
-  }, [refreshTasks]);
+    if (!user?.id) return;
+    let active = true;
+
+    void Promise.all([
+      getTasks(),
+      getWorkspaceMemberProfiles().catch(() => ({})),
+    ])
+      .then(async ([data, profiles]) => {
+        if (!active) return;
+        setTasks(data);
+        setMemberProfiles(profiles);
+        setError(null);
+
+        const ids = data.map((t) => t.id);
+        if (ids.length > 0) {
+          const links = await getTaskGithubLinksForTasks(ids).catch(() => ({}));
+          if (active) setTaskLinks(links);
+        } else {
+          setTaskLinks({});
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load tasks.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`devboard-tasks-realtime-${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tasks" },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            const incoming = mapTask(payload.new as TaskRow);
+            setTasks((prev) =>
+              prev.some((t) => t.id === incoming.id)
+                ? prev.map((t) => (t.id === incoming.id ? incoming : t))
+                : [incoming, ...prev]
+            );
+          } else if (payload.eventType === "UPDATE") {
+            const incoming = mapTask(payload.new as TaskRow);
+            setTasks((prev) => prev.map((t) => (t.id === incoming.id ? incoming : t)));
+          } else if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string })?.id;
+            if (!deletedId) return;
+            setTasks((prev) => prev.filter((t) => t.id !== deletedId));
+            setTaskLinks((prev) => {
+              if (!prev[deletedId]) return prev;
+              const next = { ...prev };
+              delete next[deletedId];
+              return next;
+            });
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "task_github_links" },
+        (payload) => {
+          if (payload.eventType === "INSERT" || payload.eventType === "UPDATE") {
+            const incoming = mapTaskGithubLink(payload.new as TaskGithubLinkRow);
+            setTaskLinks((prev) => ({ ...prev, [incoming.taskId]: incoming }));
+          } else if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as { id?: string; task_id?: string };
+            setTaskLinks((prev) => {
+              const targetKey =
+                oldRow.task_id ??
+                Object.keys(prev).find((k) => prev[k]?.id === oldRow.id);
+              if (!targetKey || !prev[targetKey]) return prev;
+              const next = { ...prev };
+              delete next[targetKey];
+              return next;
+            });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   const createTask = useCallback(async (task: CreateTaskInput): Promise<Task> => {
     try {
@@ -257,12 +366,15 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
     return { checkedCount, updatedCount, mergedTaskIds };
   }, [taskLinks, tasks]);
 
+  const userId = user?.id;
+
   const value = useMemo<TaskContextType>(
     () => ({
-      tasks,
-      taskLinks,
-      loading,
-      error,
+      tasks: userId ? tasks : [],
+      taskLinks: userId ? taskLinks : {},
+      memberProfiles: userId ? memberProfiles : {},
+      loading: userId ? loading : false,
+      error: userId ? error : null,
       refreshTasks,
       createTask,
       updateTask,
@@ -272,8 +384,10 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
       syncGithubLinkStates,
     }),
     [
+      userId,
       tasks,
       taskLinks,
+      memberProfiles,
       loading,
       error,
       refreshTasks,
@@ -289,6 +403,7 @@ function TaskProvider({ children }: { children: React.ReactNode }) {
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useTasksContext() {
   const context = useContext(TaskContext);
   if (!context) {

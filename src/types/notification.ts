@@ -7,4 +7,5 @@ export interface WorkspaceNotification {
     timestamp: string;
     type: NotificationType;
     read: boolean;
+    linkPath?: string | null;
 }

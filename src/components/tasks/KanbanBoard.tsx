@@ -18,6 +18,7 @@ import {
     Calendar,
     GripVertical,
     AlertTriangle,
+    UserCheck,
 } from "lucide-react";
 import type { Task } from "../../types/task";
 import TaskGithubLinkModal from "./TaskGithubLinkModal";
@@ -132,8 +133,9 @@ function KanbanCard({
     onStatusChange: (task: Task, newStatus: Task["status"]) => Promise<void>;
 }) {
     const [linkModalOpen, setLinkModalOpen] = useState(false);
-    const { taskLinks, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
+    const { taskLinks, memberProfiles, linkTaskToGithub, unlinkTaskFromGithub } = useTasks();
     const link = taskLinks[task.id] ?? null;
+    const assignee = task.assigneeId ? memberProfiles[task.assigneeId] : undefined;
     const [isUpdating, setIsUpdating] = useState(false);
     const overdue = isDateOverdue(task.dueDate, task.status);
 
@@ -202,12 +204,22 @@ function KanbanCard({
                 <CollapsibleTaskDescription description={task.description} />
             )}
 
-            {task.dueDate && (
-                <div className="flex items-center gap-1 text-[11px] font-mono text-slate-400 dark:text-slate-400">
-                    <Calendar size={11} className={overdue ? "text-danger" : "text-slate-400"} />
-                    <span className={overdue ? "text-danger font-semibold" : ""}>
-                        Due: {task.dueDate}
-                    </span>
+            {(task.dueDate || assignee) && (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                    {task.dueDate && (
+                        <div className="flex items-center gap-1 text-[11px] font-mono text-slate-400 dark:text-slate-400">
+                            <Calendar size={11} className={overdue ? "text-danger" : "text-slate-400"} />
+                            <span className={overdue ? "text-danger font-semibold" : ""}>
+                                Due: {task.dueDate}
+                            </span>
+                        </div>
+                    )}
+                    {assignee && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ember/10 text-ember border border-ember/20 text-[10px] font-semibold">
+                            <UserCheck size={10} />
+                            <span>@{assignee.displayName}</span>
+                        </span>
+                    )}
                 </div>
             )}
 
